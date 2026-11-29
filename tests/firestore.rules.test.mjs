@@ -485,6 +485,141 @@ describe('counter drift recovery and lifecycle transitions', () => {
     await assertSucceeds(batch.commit());
   });
 
+  it('rejects task expiry when the owner's openTasks counter has drifted to zero', async () => {
+    await seedProfile('alice', { openTasks: 0 });
+    const old = Timestamp.fromMillis(Date.now() - 60_000);
+    await seedTask('drifted-expired-task', 'alice', {
+      createdAt: Timestamp.fromMillis(old.toMillis() - 14 * 86400000),
+      expiresAt: old,
+    });
+
+    const db = user('alice');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'tasks', 'drifted-expired-task'), {
+      status: 'expired',
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'marketProfiles', 'alice'), {
+      openTasks: -1,
+      updatedAt: serverTimestamp(),
+      lastMutation: {
+        kind: 'task',
+        operation: 'close',
+        targetId: 'drifted-expired-task',
+        at: serverTimestamp(),
+      },
+    });
+
+    await assertFails(batch.commit());
+    const taskAfter = await getDoc(doc(db, 'tasks', 'drifted-expired-task'));
+    const profileAfter = await getDoc(doc(db, 'marketProfiles', 'alice'));
+    assert.equal(taskAfter.data().status, 'open');
+    assert.equal(profileAfter.data().openTasks, 0);
+  });
+
+  it('rejects offer expiry when the owner's activeOffers counter has drifted to zero', async () => {
+    await seedProfile('alice', { activeOffers: 0 });
+    const old = Timestamp.fromMillis(Date.now() - 60_000);
+    await seedOffer('drifted-expired-offer', 'alice', {
+      createdAt: Timestamp.fromMillis(old.toMillis() - 30 * 86400000),
+      renewedAt: Timestamp.fromMillis(old.toMillis() - 30 * 86400000),
+      expiresAt: old,
+    });
+
+    const db = user('alice');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'offers', 'drifted-expired-offer'), {
+      status: 'expired',
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'marketProfiles', 'alice'), {
+      activeOffers: -1,
+      updatedAt: serverTimestamp(),
+      lastMutation: {
+        kind: 'offer',
+        operation: 'deactivate',
+        targetId: 'drifted-expired-offer',
+        at: serverTimestamp(),
+      },
+    });
+
+    await assertFails(batch.commit());
+    const offerAfter = await getDoc(doc(db, 'offers', 'drifted-expired-offer'));
+    const profileAfter = await getDoc(doc(db, 'marketProfiles', 'alice'));
+    assert.equal(offerAfter.data().status, 'active');
+    assert.equal(profileAfter.data().activeOffers, 0);
+  });
+
+  it('prevents a second expiry transition from decrementing an owner counter twice', async () => {
+    await seedProfile('alice', { openTasks: 1 });
+    const old = Timestamp.fromMillis(Date.now() - 60_000);
+    await seedTask('single-expiry-task', 'alice', {
+      createdAt: Timestamp.fromMillis(old.toMillis() - 14 * 86400000),
+      expiresAt: old,
+    });
+
+    const db = user('alice');
+    const first = writeBatch(db);
+    first.update(doc(db, 'tasks', 'single-expiry-task'), {
+      status: 'expired',
+      updatedAt: serverTimestamp(),
+    });
+    first.update(doc(db, 'marketProfiles', 'alice'), {
+      openTasks: 0,
+      updatedAt: serverTimestamp(),
+      lastMutation: {
+        kind: 'task',
+        operation: 'close',
+        targetId: 'single-expiry-task',
+        at: serverTimestamp(),
+      },
+    });
+    await assertSucceeds(first.commit());
+
+    const retry = writeBatch(db);
+    retry.update(doc(db, 'tasks', 'single-expiry-task'), {
+      status: 'expired',
+      updatedAt: serverTimestamp(),
+    });
+    retry.update(doc(db, 'marketProfiles', 'alice'), {
+      openTasks: -1,
+      updatedAt: serverTimestamp(),
+      lastMutation: {
+        kind: 'task',
+        operation: 'close',
+        targetId: 'single-expiry-task',
+        at: serverTimestamp(),
+      },
+    });
+    await assertFails(retry.commit());
+
+    const taskAfter = await getDoc(doc(db, 'tasks', 'single-expiry-task'));
+    const profileAfter = await getDoc(doc(db, 'marketProfiles', 'alice'));
+    assert.equal(taskAfter.data().status, 'expired');
+    assert.equal(profileAfter.data().openTasks, 0);
+  });
+
+  it('keeps expiry and active-offer counter changes atomic', async () => {
+    await seedProfile('alice', { activeOffers: 1 });
+    const old = Timestamp.fromMillis(Date.now() - 60_000);
+    await seedOffer('atomic-expiry-offer', 'alice', {
+      createdAt: Timestamp.fromMillis(old.toMillis() - 30 * 86400000),
+      renewedAt: Timestamp.fromMillis(old.toMillis() - 30 * 86400000),
+      expiresAt: old,
+    });
+
+    const db = user('alice');
+    await assertFails(updateDoc(doc(db, 'offers', 'atomic-expiry-offer'), {
+      status: 'expired',
+      updatedAt: serverTimestamp(),
+    }));
+
+    const profileAfterRejectedWrite = await getDoc(doc(db, 'marketProfiles', 'alice'));
+    assert.equal(profileAfterRejectedWrite.data().activeOffers, 1);
+    const offerAfterRejectedWrite = await getDoc(doc(db, 'offers', 'atomic-expiry-offer'));
+    assert.equal(offerAfterRejectedWrite.data().status, 'active');
+  });
+
   it('allows atomic soft removal of an active offer but denies a counter-free active removal', async () => {
     await seedProfile('alice', { activeOffers: 1 });
     await seedOffer('remove-offer', 'alice');
