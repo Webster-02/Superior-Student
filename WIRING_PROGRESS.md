@@ -96,3 +96,11 @@
 - The overall workflow remains **failed** because `tests/static-validate.mjs` reports that the Market rules addendum SHA-256 does not match its pinned reference (expected `ff60be0137604b27f93fe8f12ee3e5f0dcbcf7a38e250b3351bdea2a1da4c899`, actual `2e966ac99b919478b4c5a285df1216e2491a5d507683e01b8fcfbe0a02fd0ca6`). The addendum's Git blob is identical on the PR base branch `feature/market-wiring`; this mismatch predates this test-only increment and was not changed here.
 - No changes were made to `firestore.rules`, `firestore.indexes.json`, Firebase production data, Hosting, or the Android app. No merge or deployment occurred.
 - **W9 remains in progress**: owner-open cleanup is still client-driven; no scheduled cleanup for inactive owners is available under the current client-only Firebase plan. Device-level runtime QA also remains pending.
+
+
+## Fresh Android APK build — 29 November 2026
+
+- Requested a clean GitHub Actions debug APK build from the current branch head after the W9 regression-test and documentation updates.
+- Build workflow: `.github/workflows/build-apk.yml`; the workflow is configured to run for pushes to `codex/**` branches and upload `superior-student-debug-apk`.
+- This checkpoint does not change Android source, sign-in/session logic, chat, Firestore Rules, Firestore indexes, Firebase production data, or deployment state.
+- Record the resulting Actions run and artifact here after verification.
