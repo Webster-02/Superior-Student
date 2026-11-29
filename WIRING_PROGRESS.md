@@ -87,3 +87,12 @@
 - Source-priority exception: the addendum/Rules allow sign-in-only self-service writes for `skillTags`, `settings` and `blockedUids`; listing/content, profile bootstrap, chat/message, reports/ratings/support/appeals require verified email. These rule-aligned exceptions were not tightened beyond the published contract.
 - Safe profile bootstrap uses empty skills/blocks, active status, null suspension/window markers, zero counters/warnings, and default alerts with task-match alerts off (opt-in). Screen 25 loads the real matching suspension/ban notice through the owner-scoped notices query and displays its title/body without implicitly marking it read.
 - After every completed wiring part, update this table and `WIRING_REPORT.md` in that part's commit. If interrupted, start from this file and `git log`; do not redo W0.
+
+
+## W9 expiry-counter regression coverage — 29 November 2026
+
+- Added four Firestore Emulator regression cases in `tests/firestore.rules.test.mjs` for task counter drift, offer counter drift, repeated task expiry, and an offer status update without its paired profile-counter mutation.
+- Firestore Emulator suite on PR workflow run [#41](https://github.com/Webster-02/Superior-Student/actions/runs/46315734795) completed **69 passed, 0 failed**. This includes the four new cases.
+- The overall workflow remains **failed** because `tests/static-validate.mjs` reports that the Market rules addendum SHA-256 does not match its pinned reference (expected `ff60be0137604b27f93fe8f12ee3e5f0dcbcf7a38e250b3351bdea2a1da4c899`, actual `2e966ac99b919478b4c5a285df1216e2491a5d507683e01b8fcfbe0a02fd0ca6`). The addendum's Git blob is identical on the PR base branch `feature/market-wiring`; this mismatch predates this test-only increment and was not changed here.
+- No changes were made to `firestore.rules`, `firestore.indexes.json`, Firebase production data, Hosting, or the Android app. No merge or deployment occurred.
+- **W9 remains in progress**: owner-open cleanup is still client-driven; no scheduled cleanup for inactive owners is available under the current client-only Firebase plan. Device-level runtime QA also remains pending.
