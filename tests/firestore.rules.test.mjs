@@ -485,7 +485,7 @@ describe('counter drift recovery and lifecycle transitions', () => {
     await assertSucceeds(batch.commit());
   });
 
-  it('rejects task expiry when the owner's openTasks counter has drifted to zero', async () => {
+  it('rejects task expiry when openTasks has drifted to zero', async () => {
     await seedProfile('alice', { openTasks: 0 });
     const old = Timestamp.fromMillis(Date.now() - 60_000);
     await seedTask('drifted-expired-task', 'alice', {
@@ -517,7 +517,7 @@ describe('counter drift recovery and lifecycle transitions', () => {
     assert.equal(profileAfter.data().openTasks, 0);
   });
 
-  it('rejects offer expiry when the owner's activeOffers counter has drifted to zero', async () => {
+  it('rejects offer expiry when activeOffers has drifted to zero', async () => {
     await seedProfile('alice', { activeOffers: 0 });
     const old = Timestamp.fromMillis(Date.now() - 60_000);
     await seedOffer('drifted-expired-offer', 'alice', {
