@@ -111,3 +111,15 @@
 - The previous Build Android APK run #617 completed successfully, but its 7-day artifact retention window has elapsed.
 - A documentation-only commit was pushed to this branch to trigger a fresh build from the same Android source revision.
 - No Android source, login/session logic, chat, Firestore Rules, Firestore indexes, Firebase production data, or deployment state was changed.
+
+
+## Market public-feed configuration recovery — 8 December 2026
+
+- The app reads the single `config/market` document before rendering public Requests and Offers.
+- Repository Firestore Rules already allow signed-in users to `get` only `config/market`; list is denied and create/update are reserved for verified admins. The Emulator suite includes this access test.
+- The screenshots show the UI's successful-read-but-null-config branch, not the permission-denied error branch. Production document contents and deployed Rules cannot be inspected from the connected GitHub repository alone.
+- Added a feed-only fallback config for absent/invalid `config/market`: inactive announcement, no client-side blocked-word list, default ranking weights 60/30/10, and Rules-fixed limits (3 open tasks, 10 proposals/day, 15 proposals/task, 5 active offers, hide at 3 reports).
+- Requests and Offers now use this feed-only fallback so a missing configuration document does not prevent reading public listings. Firestore query Rules still govern visibility and permissions. The fallback does not allow writes or replace server-side validation.
+- Permission/network failures are not masked by the fallback.
+- Added JVM tests for missing-config fallback and failure propagation.
+- No production Firestore Rules or data were changed.
