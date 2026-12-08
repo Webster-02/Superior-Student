@@ -110,6 +110,45 @@ class MarketConfigProviderTest {
     }
 
     @Test
+    fun publicFeedUsesSafeDefaultsWhenRemoteConfigIsMissingOrInvalid() {
+        val provider = provider { complete -> complete(null, null) }
+        var actual: MarketConfig? = null
+        var failure: Exception? = null
+
+        provider.loadForPublicFeed { config, error ->
+            actual = config
+            failure = error
+        }
+
+        assertEquals(MarketConfigDefaults.PUBLIC_FEED, actual)
+        assertNull(failure)
+        assertEquals(3, actual!!.limits.openTasks)
+        assertEquals(10, actual!!.limits.proposalsPerDay)
+        assertEquals(15, actual!!.limits.proposalsPerTask)
+        assertEquals(5, actual!!.limits.activeOffers)
+        assertEquals(3, actual!!.limits.reportsToHide)
+        assertEquals(MarketRankWeights(60.0, 30.0, 10.0), actual!!.rankWeights)
+        assertFalse(actual!!.announcement.active)
+        assertTrue(actual!!.blockedWords.isEmpty())
+    }
+
+    @Test
+    fun publicFeedDoesNotMaskPermissionOrOtherReadFailures() {
+        val permissionFailure = IllegalStateException("permission denied")
+        val provider = provider { complete -> complete(null, permissionFailure) }
+        var actual: MarketConfig? = null
+        var failure: Exception? = null
+
+        provider.loadForPublicFeed { config, error ->
+            actual = config
+            failure = error
+        }
+
+        assertNull(actual)
+        assertEquals(permissionFailure, failure)
+    }
+
+    @Test
     fun unknownFailuresAndNetworkFailuresWithoutCachePropagate() {
         val programmingError = IllegalStateException("Unexpected data processing failure.")
         val provider = provider { complete -> complete(null, programmingError) }

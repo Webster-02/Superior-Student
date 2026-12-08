@@ -33,7 +33,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import com.superiorstudent.app.R
 import com.superiorstudent.app.feature.market.data.MarketConfig
 import com.superiorstudent.app.feature.market.data.MarketConfigCachePolicy
@@ -84,6 +84,9 @@ class MarketOffersActivity : AppCompatActivity() {
     private val marketRepository by lazy { MarketRepository() }
     private var loadGeneration = 0
     private val feedPageSize = MarketQueryBuilders.DEFAULT_PAGE_SIZE
+    private var publicOffersListener: ListenerRegistration? = null
+    private val liveWindowOfferIds = linkedSetOf<String>()
+    private val sellerStatsLoadsInFlight = linkedSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppThemePreferences.applyToApp(this)
@@ -345,13 +348,13 @@ class MarketOffersActivity : AppCompatActivity() {
         startActivity(Intent(this, MarketOfferDetailActivity::class.java).apply {
             putExtra(MarketOfferDetailActivity.EXTRA_ID, offer.id)
             putExtra(MarketOfferDetailActivity.EXTRA_CATEGORY, offer.category)
-            putExtra(MarketOfferDetailActivity.EXTRA_COURSE,
-                offer.courseTag?.takeIf { it.isNotBlank() } ?: "General")
+            putExtra(MarketOfferDetailActivity.EXTRA_COURSE, offer.courseTag.orEmpty())
             putExtra(MarketOfferDetailActivity.EXTRA_TITLE, offer.title)
             putExtra(MarketOfferDetailActivity.EXTRA_DESCRIPTION, offer.description)
             putExtra(MarketOfferDetailActivity.EXTRA_PRICE_LABEL, offer.priceLabel)
             putExtra(MarketOfferDetailActivity.EXTRA_PRICE_VALUE, offer.priceValue ?: -1)
             putExtra(MarketOfferDetailActivity.EXTRA_SELLER, offer.sellerName)
+            putExtra(MarketOfferDetailActivity.EXTRA_SELLER_ID, offer.sellerId)
             putExtra(MarketOfferDetailActivity.EXTRA_INITIALS, offer.initials)
             putExtra(MarketOfferDetailActivity.EXTRA_RATING, offer.rating)
             putExtra(MarketOfferDetailActivity.EXTRA_REVIEW_COUNT, offer.ratingCount)
@@ -360,8 +363,20 @@ class MarketOffersActivity : AppCompatActivity() {
         })
     }
 
-    private fun showOfferChatPreview(offer: MarketOfferPreview) {
-        toast("Offer details are live. Market messaging is not connected yet.")
+    private fun openOfferConversation(offer: MarketOfferPreview) {
+        marketRepository.openOfferConversation(offer.id).addOnCompleteListener { result ->
+            if (isFinishing || isDestroyed) return@addOnCompleteListener
+            if (!result.isSuccessful) {
+                toast(result.exception?.localizedMessage ?: "A Market conversation could not be opened.")
+                return@addOnCompleteListener
+            }
+            startActivity(Intent(this, MarketTaskChatActivity::class.java).apply {
+                putExtra(MarketTaskChatActivity.EXTRA_CONVERSATION_ID, result.result)
+                putExtra(MarketTaskChatActivity.EXTRA_HELPER_NAME, offer.sellerName)
+                putExtra(MarketTaskChatActivity.EXTRA_TASK_TITLE, offer.title)
+                putExtra(MarketTaskChatActivity.EXTRA_PRICE_PKR, offer.priceValue?.toInt() ?: 0)
+            })
+        }
     }
 
     private fun showMenu(anchor: View) {
@@ -392,12 +407,21 @@ class MarketOffersActivity : AppCompatActivity() {
             }.setNegativeButton("Cancel", null).show()
     }
 
+    override fun onStop() {
+        stopPublicOffersFeedListener()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::list.isInitialized) loadOffers()
     }
 
     private fun loadOffers(reset: Boolean = true) {
+        if (reset) {
+            stopPublicOffersFeedListener()
+            liveWindowOfferIds.clear()
+        }
         val user = FirebaseAuth.getInstance().currentUser
         if (user == null || !user.isEmailVerified) {
             loadGeneration++
@@ -489,17 +513,9 @@ class MarketOffersActivity : AppCompatActivity() {
         useDeltaSync: Boolean,
         cacheSavedAt: Long?
     ) {
-        MarketConfigProvider(this).load()
+        MarketConfigProvider(this).loadForPublicFeed()
             .addOnSuccessListener { config ->
                 if (requestGeneration != loadGeneration) return@addOnSuccessListener
-                if (config == null) {
-                    loadingOffers = false
-                    loadingMoreOffers = false
-                    swipeRefresh.isRefreshing = false
-                    loadError = "Market ranking configuration is unavailable. Please try again later."
-                    renderOffers()
-                    return@addOnSuccessListener
-                }
                 currentMarketConfig = config
                 loadOfferPage(profile, config, reset, requestGeneration, cursor, useDeltaSync, cacheSavedAt)
             }
@@ -673,6 +689,7 @@ class MarketOffersActivity : AppCompatActivity() {
         swipeRefresh.isRefreshing = false
         rebuildOfferPreviews(profile, config)
         renderOffers()
+        attachPublicOffersFeedListener(profile, config, requestGeneration)
         maybeFillOfferViewport()
     }
 
@@ -713,7 +730,122 @@ class MarketOffersActivity : AppCompatActivity() {
         }
         showingCachedFeed = false
         renderOffers()
+        if (reset) attachPublicOffersFeedListener(profile, config, requestGeneration)
         maybeFillOfferViewport()
+    }
+
+    /**
+     * Keeps the public Offers page live while this screen is visible. New active offers
+     * are merged for their seller and all other verified students. The prior live window
+     * is reconciled so paused, removed, hidden or displaced offers do not remain stale.
+     */
+    private fun attachPublicOffersFeedListener(
+        profile: MarketProfile?,
+        config: MarketConfig,
+        requestGeneration: Int
+    ) {
+        stopPublicOffersFeedListener()
+        val category = selectedCategory.takeIf { it != "All" }
+        publicOffersListener = marketRepository.listenPublicOffersPage(
+            category = category,
+            pinnedFirst = true,
+            pageSize = feedPageSize
+        ) { snapshot, error ->
+            if (isFinishing || isDestroyed || requestGeneration != loadGeneration) {
+                return@listenPublicOffersPage
+            }
+            if (error != null) {
+                if (liveOffers.isEmpty()) {
+                    loadError = MarketErrorMapper.map(error).message
+                    renderOffers()
+                }
+                return@listenPublicOffersPage
+            }
+            val currentSnapshot = snapshot ?: return@listenPublicOffersPage
+            val currentWindowIds = currentSnapshot.documents.mapTo(linkedSetOf()) { it.id }
+            val previousWindowIds = liveWindowOfferIds.toSet()
+            loadedOffers.removeAll { it.id in previousWindowIds && it.id !in currentWindowIds }
+
+            val blocked = profile?.blockedUids?.toSet().orEmpty()
+            val now = System.currentTimeMillis()
+            val visibleOffers = currentSnapshot.documents.mapNotNull(MarketConverters::offer)
+                .filter {
+                    it.status == MarketOfferStatus.ACTIVE &&
+                        it.moderation == MarketModerationStatus.OK &&
+                        it.reportCount < config.limits.reportsToHide &&
+                        it.expiresAt.toDate().time > now &&
+                        it.sellerId !in blocked
+                }
+            visibleOffers.forEach { updatedOffer ->
+                val existingIndex = loadedOffers.indexOfFirst { it.id == updatedOffer.id }
+                if (existingIndex >= 0) loadedOffers[existingIndex] = updatedOffer
+                else loadedOffers.add(updatedOffer)
+            }
+
+            liveWindowOfferIds.clear()
+            liveWindowOfferIds.addAll(currentWindowIds)
+            if (currentSnapshot.documents.isNotEmpty()) {
+                lastOfferDocument = currentSnapshot.documents.last()
+            } else {
+                lastOfferDocument = null
+            }
+            hasMoreOffers = currentSnapshot.documents.size == feedPageSize
+
+            if (selectedCategory == "All") {
+                val cacheOffers = loadedOffers.sortedWith(
+                    compareByDescending<MarketOffer> { it.pinned }
+                        .thenByDescending { it.renewedAt.seconds }
+                        .thenByDescending { it.createdAt.seconds }
+                )
+                feedCache.saveOffers(cacheOffers, System.currentTimeMillis())
+                feedCache.saveStats(sellerStats.values)
+            }
+            currentMarketProfile = profile
+            currentMarketConfig = config
+            showingCachedFeed = false
+            loadError = null
+
+            val sellerIdsToLoad = visibleOffers.map { it.sellerId }.distinct()
+                .filter { it !in sellerStats && it !in sellerStatsLoadsInFlight }
+            if (sellerIdsToLoad.isEmpty()) {
+                rebuildOfferPreviews(profile, config)
+                renderOffers()
+                return@listenPublicOffersPage
+            }
+
+            sellerStatsLoadsInFlight.addAll(sellerIdsToLoad)
+            val statsTasks = sellerIdsToLoad.map { sellerUid ->
+                marketRepository.loadPublicUserStats(sellerUid)
+            }
+            Tasks.whenAllSuccess<MarketUserStats?>(statsTasks)
+                .addOnSuccessListener statsLoaded@ { results ->
+                    if (requestGeneration != loadGeneration || isFinishing || isDestroyed) {
+                        sellerStatsLoadsInFlight.removeAll(sellerIdsToLoad.toSet())
+                        return@statsLoaded
+                    }
+                    sellerStatsLoadsInFlight.removeAll(sellerIdsToLoad.toSet())
+                    sellerIdsToLoad.zip(results).forEach { (uid, stats) ->
+                        if (stats != null) sellerStats[uid] = stats
+                    }
+                    if (selectedCategory == "All") {
+                        feedCache.saveStats(sellerStats.values)
+                    }
+                    rebuildOfferPreviews(profile, config)
+                    renderOffers()
+                }
+                .addOnFailureListener {
+                    sellerStatsLoadsInFlight.removeAll(sellerIdsToLoad.toSet())
+                    // Seller ratings are supplementary; new public offer cards remain visible.
+                    rebuildOfferPreviews(profile, config)
+                    renderOffers()
+                }
+        }
+    }
+
+    private fun stopPublicOffersFeedListener() {
+        publicOffersListener?.remove()
+        publicOffersListener = null
+        sellerStatsLoadsInFlight.clear()
     }
 
     private fun restoreCachedOffersForDisplay(uid: String, requestGeneration: Int) {
@@ -831,7 +963,8 @@ class MarketOffersActivity : AppCompatActivity() {
             verifiedStudent = false,
             avatarColor = avatarColor,
             recencyOrder = order,
-            courseTag = offer.courseTag
+            courseTag = offer.courseTag,
+            sellerId = offer.sellerId
         )
     }
 
@@ -941,7 +1074,7 @@ class MarketOffersActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) })
             addView(makeText("Message", 13f, true, color(R.color.market_message_ink)))
             isClickable = true; isFocusable = true
-            setOnClickListener { showOfferChatPreview(offer) }
+            setOnClickListener { openOfferConversation(offer) }
         }
         footer.addView(message, LinearLayout.LayoutParams(-2, dp(34)))
         card.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })

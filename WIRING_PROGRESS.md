@@ -1,8 +1,11 @@
 # U2U Market Wiring Progress
 
-**Working branch:** `feature/market-wiring`  
-**Starting commit:** `c6b7d13578e82bbcb0724aaca1969d3fcccd35ca` (from `feature/market-ui-reference`)  
-**Current part:** W2 complete and CI-verified. Stop here; start W3 only after the next continuation instruction.  
+**Working branch:** `codex/marketplace-live-data-audit`
+
+**Starting commit:** `c6b7d13578e82bbcb0724aaca1969d3fcccd35ca` (from `feature/market-ui-reference`)
+
+**Current part:** W3–W7 live wiring is implemented on the task branch; W9 is in progress; W10 CI passed and device verification remains.
+
 **Rules:** No main merge, no deployment, no changes to `firestore.rules`, `firestore.indexes.json` or tests without explicit approval.
 
 ## Part status
@@ -12,14 +15,14 @@
 | W0 | Audit only; create wiring report | **COMPLETE** | `WIRING_REPORT.md`; no feature code modified |
 | W1 | Identity, verified-email gate, profile bootstrap, suspension state/until | **COMPLETE — verified** | Run [#111](https://github.com/Webster-02/Superior-Student/actions/runs/40026265620) on commit `693390b6` passed unit tests, APK build, APK verification and upload. Screen 25 loads actual status/expiry and the owner-scoped restriction notice. Artifact `superior-student-debug-apk`, ID `12532932046`. |
 | W2 | Live Requests/Offers feeds, ranking/cache, filtering, paging, pull refresh, states | **COMPLETE — CI verified** | Both feeds use `MarketRepository` wrappers over index-compatible query builders, cursor paging, pull-to-refresh, loading/empty/error states, configured report thresholds, expiry/status/moderation/blocked-user filters, ranking/matching and max 3 pins. Bounded persistent cache holds up to 50 real listings plus the signed-in user's Market profile and seller aggregate stats; saved cards remain visible with an offline message. Fresh all-category caches use indexed `updatedAt > lastSync` delta queries with paging and a 30-second overlap; checkpoints are captured before network round trips. Reference sort choices are preserved; local deadline/budget/rating/price sorts do not invent server indexes. Final source verification [run #142](https://github.com/Webster-02/Superior-Student/actions/runs/40031623298) passed tests, APK build, APK verification and upload; artifact ID `12535691277`. |
-| W3 | Tasks lifecycle, My Tasks, proposals, accept, complete/rate, Applied | NOT STARTED | Task create exists; most lifecycle screens remain fixtures/preview |
-| W4 | Offers lifecycle and My Offers | IN PROGRESS | My Offers repository actions exist; offer detail/message/expiry/lifecycle coverage remains open. CI #110 is an earlier revision and does not verify the latest branch. |
-| W5 | Market text-only chat | NOT STARTED | Repository APIs exist; screens are fixture messages, not connected |
-| W6 | Report, block, rating/trust-and-safety | NOT STARTED | Repository methods exist; report/block/rating UI remains preview |
-| W7 | Notices, support, appeals, settings | NOT STARTED | Repository methods exist; screens do not call them |
+| W3 | Tasks lifecycle, My Tasks, proposals, accept, complete/rate, Applied | **IMPLEMENTED — CI verified** | Create/edit/cancel/expire/accept/withdraw/complete/rate and proposal/list/chat routes use live repository data. My Tasks reconciles expired open tasks. Run [#611](https://github.com/Webster-02/Superior-Student/actions/runs/40044769582) passed unit tests and APK build. |
+| W4 | Offers lifecycle and My Offers | **IMPLEMENTED — CI verified** | Create/edit/pause/renew/remove/expire, live offer detail, seller rating, report and Market offer chat are wired. Delivery terms are not stored in the current schema, so detail directs users to chat. Run #611 passed. |
+| W5 | Market text-only chat | **IMPLEMENTED — CI verified** | Participant-scoped conversation reads, realtime text messages, send, read markers and task completion action use Market repositories and existing Rules. Run #611 passed. |
+| W6 | Report, block, rating/trust-and-safety | **IMPLEMENTED — CI verified** | Account-owned report history, report submission, optional block, blocked-user management and completed-task ratings use live data. Run #611 passed. |
+| W7 | Notices, support, appeals, settings | **IMPLEMENTED — CI verified** | Live notices/read state, eligible-notice appeals, support ticket create/history/replies, saved preferences and blocked counts are connected. Run #611 passed. |
 | W8 | Admin panel source, admin setup, real admin queries and mutations | NOT STARTED | No admin web source or Firebase Hosting config exists |
-| W9 | Expiry/counter cleanup, offline and consistency | NOT STARTED | My Offers expiry reconciliation exists; My Tasks cleanup and offline/cached-feed banners remain open. |
-| W10 | Zero fixture/direct write audit, QA checklist, tests/build | NOT STARTED | Must re-run source searches and automated tests after wiring |
+| W9 | Expiry/counter cleanup, offline and consistency | **IN PROGRESS** | My Offers and My Tasks reconcile expired owner listings through transactional repository methods. Wider background cleanup for inactive users and emulator consistency checks remain open. |
+| W10 | Zero fixture/direct write audit, QA checklist, tests/build | **CI VERIFIED — runtime QA pending** | `git diff --check` and runtime fixture/direct-Firestore scans pass. Run #611 passed unit tests, APK build, APK verification and artifact upload; device-level validation against live Firebase remains outstanding. |
 
 ## Per-screen checkpoint
 
@@ -27,38 +30,38 @@
 
 | Screen | Current status | Next part |
 |---|---|---|
-| 01 Market entry | Partly real; route/count not verified | W1/W2 |
+| 01 Market entry | Student Connect Market tile opens the live Requests feed directly; no separate Market entry counters are shown | Verified |
 | 02 Requests | Feed verified in CI; device/Firebase runtime check still pending | W10 runtime QA |
 | 03 Offers | Feed verified in CI; device/Firebase runtime check still pending | W10 runtime QA |
-| 04 Menu/badges | Partly real, badge static | W7 |
-| 05 Helper task detail | Partly real display; actions preview | W3/W6 |
-| 06 Poster task detail | Demo | W3 |
-| 07 Post-task title/category | Partly real draft | W3 |
-| 08 Post-task details | Partly real draft | W3 |
-| 09 Publish task | Partly real; repository bootstrap/create real | W3 |
-| 10 Posting rules acknowledgement | Partly real/local state | W3 |
-| 11 Send proposal | Demo | W3 |
-| 12 Proposals list | Demo | W3 |
-| 13 Accept sheet | Demo | W3 |
-| 14 Task/Market chat | Demo | W5 |
-| 15 My Tasks | Demo | W3/W9 |
-| 16 Rate task | Demo | W6 |
-| 17 Offer detail | Partly real display; actions preview | W4/W6 |
-| 18 Post/Edit offer | Partly real; repository bootstrap/create/edit | W4 |
-| 19 My Offers | Partly real source; latest branch not build-verified | W4/W10 |
-| 20 Report sheet | Demo | W6 |
-| 21 States/offline/expiry | Demo as a connected system | W2/W9 |
-| 22 Notices | Demo | W7 |
-| 23 Notice detail | Demo | W7 |
-| 24 Appeal | Demo | W7 |
-| 25 Suspended account | Partly real; status/until read live | W7 for actual notice reason/detail |
-| 26 Help & safety | Partly real navigation/copy | W7 |
+| 04 Menu/badges | Live unread notice count | W7 |
+| 05 Helper task detail | Live feed record, seller aggregate rating, proposal/report actions | W3/W6 |
+| 06 Poster task detail | Live owned task, proposals and lifecycle actions | W3 |
+| 07 Post-task title/category | Local multi-step form draft; persisted with the task at publish | W3 |
+| 08 Post-task details | Local multi-step form draft; persisted with the task at publish | W3 |
+| 09 Publish task | Live profile bootstrap and repository-backed task create | W3 |
+| 10 Posting rules acknowledgement | Local confirmation in the publish flow; not a separate account record | W3 |
+| 11 Send proposal | Live task check and repository create | W3 |
+| 12 Proposals list | Live proposals and shortlist/decline/accept/chat actions | W3 |
+| 13 Accept sheet | Acceptance is live in Proposals | W3 |
+| 14 Task/Market chat | Live participant-scoped text chat | W5 |
+| 15 My Tasks | Live posted/applied records, withdraw/rate/chat and expiry reconciliation | W3/W9 |
+| 16 Rate task | Live completed-task rating | W6 |
+| 17 Offer detail | Live details, seller aggregates, report and offer chat | W4/W6 |
+| 18 Post/Edit offer | Live repository create/edit | W4 |
+| 19 My Offers | Live owner offers and lifecycle/expiry actions | W4/W9 |
+| 20 Report sheet | Live report and optional block | W6 |
+| 21 States/offline/expiry | Feeds show live loading/error/cache states; isolated gallery is reference-only | W2/W9 |
+| 22 Notices | Live owner-scoped inbox and unread state | W7 |
+| 23 Notice detail | Live notice content/date and eligible appeal route | W7 |
+| 24 Appeal | Live submission linked to eligible notice | W7 |
+| 25 Suspended account | Live status/end date and matching decision notice; Rules/appeal routes | W7 |
+| 26 Help & safety | Live routes to Rules, FAQ, reports and support; static safety guidance | W7 |
 | 27 FAQs | Real static content; review copy | W7 |
-| 28 Rules/safety | Partly real static content | W7 |
-| 29 Contact support | Demo/no live submit | W7 |
-| 30 My reports | Demo | W6 |
-| 31 Market settings | Demo/no persistence | W7 |
-| 32 Blocked users | Demo | W6/W7 |
+| 28 Rules/safety | Static guidance content; the app opens the real Rules screen and uses the current published Firestore Rules | W7 |
+| 29 Contact support | Live ticket create/history/replies | W7 |
+| 30 My reports | Live reporter-scoped report history | W6 |
+| 31 Market settings | Live profile skills/alerts and blocked count | W7 |
+| 32 Blocked users | Live block list and unblock action | W6/W7 |
 | Admin Login | No source/hosted app | W8 |
 | Admin Dashboard | No source | W8 |
 | Admin Reports | No source; repository operation exists | W8 |
@@ -84,3 +87,39 @@
 - Source-priority exception: the addendum/Rules allow sign-in-only self-service writes for `skillTags`, `settings` and `blockedUids`; listing/content, profile bootstrap, chat/message, reports/ratings/support/appeals require verified email. These rule-aligned exceptions were not tightened beyond the published contract.
 - Safe profile bootstrap uses empty skills/blocks, active status, null suspension/window markers, zero counters/warnings, and default alerts with task-match alerts off (opt-in). Screen 25 loads the real matching suspension/ban notice through the owner-scoped notices query and displays its title/body without implicitly marking it read.
 - After every completed wiring part, update this table and `WIRING_REPORT.md` in that part's commit. If interrupted, start from this file and `git log`; do not redo W0.
+
+
+## W9 expiry-counter regression coverage — 29 November 2026
+
+- Added four Firestore Emulator regression cases in `tests/firestore.rules.test.mjs` for task counter drift, offer counter drift, repeated task expiry, and an offer status update without its paired profile-counter mutation.
+- Firestore Emulator suite on PR workflow run [#41](https://github.com/Webster-02/Superior-Student/actions/runs/46315734795) completed **69 passed, 0 failed**. This includes the four new cases.
+- The overall workflow remains **failed** because `tests/static-validate.mjs` reports that the Market rules addendum SHA-256 does not match its pinned reference (expected `ff60be0137604b27f93fe8f12ee3e5f0dcbcf7a38e250b3351bdea2a1da4c899`, actual `2e966ac99b919478b4c5a285df1216e2491a5d507683e01b8fcfbe0a02fd0ca6`). The addendum's Git blob is identical on the PR base branch `feature/market-wiring`; this mismatch predates this test-only increment and was not changed here.
+- No changes were made to `firestore.rules`, `firestore.indexes.json`, Firebase production data, Hosting, or the Android app. No merge or deployment occurred.
+- **W9 remains in progress**: owner-open cleanup is still client-driven; no scheduled cleanup for inactive owners is available under the current client-only Firebase plan. Device-level runtime QA also remains pending.
+
+
+## Fresh Android APK build — 29 November 2026
+
+- Requested a clean GitHub Actions debug APK build from the current branch head after the W9 regression-test and documentation updates.
+- Build workflow: `.github/workflows/build-apk.yml`; the workflow is configured to run for pushes to `codex/**` branches and upload `superior-student-debug-apk`.
+- This checkpoint does not change Android source, sign-in/session logic, chat, Firestore Rules, Firestore indexes, Firebase production data, or deployment state.
+- Record the resulting Actions run and artifact here after verification.
+
+
+## Fresh APK rebuild request — 8 December 2026
+
+- The previous Build Android APK run #617 completed successfully, but its 7-day artifact retention window has elapsed.
+- A documentation-only commit was pushed to this branch to trigger a fresh build from the same Android source revision.
+- No Android source, login/session logic, chat, Firestore Rules, Firestore indexes, Firebase production data, or deployment state was changed.
+
+
+## Market public-feed configuration recovery — 8 December 2026
+
+- The app reads the single `config/market` document before rendering public Requests and Offers.
+- Repository Firestore Rules already allow signed-in users to `get` only `config/market`; list is denied and create/update are reserved for verified admins. The Emulator suite includes this access test.
+- The screenshots show the UI's successful-read-but-null-config branch, not the permission-denied error branch. Production document contents and deployed Rules cannot be inspected from the connected GitHub repository alone.
+- Added a feed-only fallback config for absent/invalid `config/market`: inactive announcement, no client-side blocked-word list, default ranking weights 60/30/10, and Rules-fixed limits (3 open tasks, 10 proposals/day, 15 proposals/task, 5 active offers, hide at 3 reports).
+- Requests and Offers now use this feed-only fallback so a missing configuration document does not prevent reading public listings. Firestore query Rules still govern visibility and permissions. The fallback does not allow writes or replace server-side validation.
+- Permission/network failures are not masked by the fallback.
+- Added JVM tests for missing-config fallback and failure propagation.
+- No production Firestore Rules or data were changed.

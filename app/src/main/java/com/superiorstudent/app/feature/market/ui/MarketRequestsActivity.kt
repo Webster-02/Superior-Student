@@ -32,7 +32,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import com.superiorstudent.app.R
 import com.superiorstudent.app.feature.market.data.MarketBudgetType
 import com.superiorstudent.app.feature.market.data.MarketConfig
@@ -84,6 +84,8 @@ class MarketRequestsActivity : AppCompatActivity() {
     private val marketRepository by lazy { MarketRepository() }
     private var loadGeneration = 0
     private val feedPageSize = MarketQueryBuilders.DEFAULT_PAGE_SIZE
+    private var publicTasksListener: ListenerRegistration? = null
+    private val liveWindowTaskIds = linkedSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppThemePreferences.applyToApp(this)
@@ -347,7 +349,16 @@ class MarketRequestsActivity : AppCompatActivity() {
         if (::list.isInitialized) loadTasks()
     }
 
+    override fun onStop() {
+        stopPublicTaskFeedListener()
+        super.onStop()
+    }
+
     private fun loadTasks(reset: Boolean = true) {
+        if (reset) {
+            stopPublicTaskFeedListener()
+            liveWindowTaskIds.clear()
+        }
         val user = FirebaseAuth.getInstance().currentUser
         if (user == null || !user.isEmailVerified) {
             loadGeneration++
@@ -404,17 +415,9 @@ class MarketRequestsActivity : AppCompatActivity() {
 
         fun fetchPage(profile: MarketProfile?) {
             if (requestGeneration != loadGeneration) return
-            MarketConfigProvider(this).load()
+            MarketConfigProvider(this).loadForPublicFeed()
                 .addOnSuccessListener configLoaded@ { config ->
                     if (requestGeneration != loadGeneration) return@configLoaded
-                    if (config == null) {
-                        loadingTasks = false
-                        loadingMoreTasks = false
-                        swipeRefresh.isRefreshing = false
-                        loadError = "Market configuration is unavailable. Please try again later."
-                        renderRequests()
-                        return@configLoaded
-                    }
                     if (useDeltaSync && cacheSavedAt != null) {
                         val sinceMillis = (cacheSavedAt - MarketConfigCachePolicy.FEED_SYNC_CLOCK_SKEW_BUFFER_MILLIS)
                             .coerceAtLeast(0L)
@@ -460,6 +463,7 @@ class MarketRequestsActivity : AppCompatActivity() {
                             swipeRefresh.isRefreshing = false
                             rebuildTaskPreviews(profile, config)
                             renderRequests()
+                            if (reset) attachPublicTaskFeedListener(profile, config, requestGeneration)
                             maybeFillViewport()
                         }
                         .addOnFailureListener tasksFailed@ { failure ->
@@ -563,6 +567,7 @@ class MarketRequestsActivity : AppCompatActivity() {
                     swipeRefresh.isRefreshing = false
                     rebuildTaskPreviews(profile, config)
                     renderRequests()
+                    attachPublicTaskFeedListener(profile, config, requestGeneration)
                     maybeFillViewport()
                 }
                 .addOnFailureListener deltaPageFailed@ { failure ->
@@ -575,6 +580,77 @@ class MarketRequestsActivity : AppCompatActivity() {
                 }
         }
         fetchChangedPage(null)
+    }
+
+    /**
+     * Keeps the first public Requests page live while this screen is visible.
+     * A newly posted task is merged into the same shared feed for its poster and
+     * every other verified student. The previous live window is reconciled so
+     * tasks that become hidden/closed no longer remain in the visible feed.
+     */
+    private fun attachPublicTaskFeedListener(
+        profile: MarketProfile?,
+        config: MarketConfig,
+        requestGeneration: Int
+    ) {
+        stopPublicTaskFeedListener()
+        val category = selectedCategory.takeIf { it != "All" }
+        publicTasksListener = marketRepository.listenPublicTasksPage(
+            category = category,
+            pinnedFirst = selectedSort != MarketRequestSort.NEWEST,
+            pageSize = feedPageSize
+        ) { snapshot, error ->
+            if (isFinishing || isDestroyed || requestGeneration != loadGeneration) return@listenPublicTasksPage
+            if (error != null) {
+                if (liveTasks.isEmpty()) {
+                    loadError = MarketErrorMapper.map(error).message
+                    renderRequests()
+                }
+                return@listenPublicTasksPage
+            }
+            val currentSnapshot = snapshot ?: return@listenPublicTasksPage
+            val currentWindowIds = currentSnapshot.documents.mapTo(linkedSetOf()) { it.id }
+            val previousWindowIds = liveWindowTaskIds.toSet()
+            loadedTasks.removeAll { it.id in previousWindowIds && it.id !in currentWindowIds }
+
+            val now = System.currentTimeMillis()
+            currentSnapshot.documents.mapNotNull(MarketConverters::task)
+                .filter {
+                    it.status == MarketTaskStatus.OPEN &&
+                        it.moderation == MarketModerationStatus.OK &&
+                        it.reportCount < config.limits.reportsToHide &&
+                        it.deadline.toDate().time > now &&
+                        it.expiresAt.toDate().time > now
+                }
+                .forEach { updatedTask ->
+                    val existingIndex = loadedTasks.indexOfFirst { it.id == updatedTask.id }
+                    if (existingIndex >= 0) loadedTasks[existingIndex] = updatedTask
+                    else loadedTasks.add(updatedTask)
+                }
+
+            liveWindowTaskIds.clear()
+            liveWindowTaskIds.addAll(currentWindowIds)
+            if (selectedCategory == "All") {
+                val cacheTasks = if (selectedSort == MarketRequestSort.NEWEST) {
+                    loadedTasks.sortedByDescending { it.createdAt.seconds }
+                } else {
+                    loadedTasks.sortedWith(
+                        compareByDescending<MarketTask> { it.pinned }
+                            .thenByDescending { it.createdAt.seconds }
+                    )
+                }
+                feedCache.saveTasks(cacheTasks, System.currentTimeMillis())
+            }
+            showingCachedFeed = false
+            loadError = null
+            rebuildTaskPreviews(profile, config)
+            renderRequests()
+        }
+    }
+
+    private fun stopPublicTaskFeedListener() {
+        publicTasksListener?.remove()
+        publicTasksListener = null
     }
 
     private fun restoreCachedTasksForDisplay(uid: String, requestGeneration: Int) {
@@ -703,7 +779,19 @@ class MarketRequestsActivity : AppCompatActivity() {
             matchesUser = matchesUser,
             avatarColor = avatarColor,
             recencyOrder = order,
-            createdAtMillis = task.createdAt.toDate().time
+            createdAtMillis = task.createdAt.toDate().time,
+            posterId = task.posterId,
+            skillTags = task.skills,
+            budgetFootnote = when (task.budgetType) {
+                MarketBudgetType.FREE -> "no payment"
+                MarketBudgetType.FIXED -> "fixed"
+                MarketBudgetType.NEGOTIABLE -> "negotiable"
+            },
+            deadlineFootnote = when {
+                dueDays == 0 -> "Due today"
+                dueDays == 1 -> "1 day left"
+                else -> "$dueDays days left"
+            }
         )
     }
 
@@ -839,6 +927,10 @@ class MarketRequestsActivity : AppCompatActivity() {
                 putExtra(MarketTaskDetailActivity.EXTRA_INITIALS, item.initials)
                 putExtra(MarketTaskDetailActivity.EXTRA_AGE, item.ageLabel)
                 putExtra(MarketTaskDetailActivity.EXTRA_AVATAR_COLOR, item.avatarColor)
+                putExtra(MarketTaskDetailActivity.EXTRA_POSTER_ID, item.posterId)
+                putStringArrayListExtra(MarketTaskDetailActivity.EXTRA_SKILLS, ArrayList(item.skillTags))
+                putExtra(MarketTaskDetailActivity.EXTRA_BUDGET_FOOTNOTE, item.budgetFootnote)
+                putExtra(MarketTaskDetailActivity.EXTRA_DEADLINE_FOOTNOTE, item.deadlineFootnote)
             })
         }
         return card
@@ -873,7 +965,9 @@ internal data class MarketRequestPreview(
     val id:String,val category:String,val courseTag:String?,val title:String,val description:String,
     val budgetLabel:String,val budgetValue:Int,val dueLabel:String,val dueDays:Int,val proposalCount:Int,
     val posterName:String,val initials:String,val ageLabel:String,val matchesUser:Boolean,
-    val avatarColor:Int,val recencyOrder:Int,val createdAtMillis:Long = 0L
+    val avatarColor:Int,val recencyOrder:Int,val createdAtMillis:Long = 0L,
+    val posterId:String = "",val skillTags:List<String> = emptyList(),
+    val budgetFootnote:String = "Budget",val deadlineFootnote:String = "Deadline"
 )
 internal enum class MarketRequestSort { REFERENCE_ORDER, NEWEST, DEADLINE, BUDGET }
 internal object MarketRequestsUiPolicy {

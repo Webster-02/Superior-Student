@@ -100,6 +100,38 @@ class MarketQueryBuildersTest {
     }
 
     @Test
+    fun expiryPreflightPlansOnlyTheCurrentOwnersOpenTasksAndActiveOffers() {
+        val tasks = MarketQueryBuilders.myTasksPlan(
+            uid = "poster-1",
+            status = MarketTaskStatus.OPEN,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        )
+        val offers = MarketQueryBuilders.myOffersPlan(
+            uid = "seller-1",
+            status = MarketOfferStatus.ACTIVE,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        )
+
+        assertEquals(
+            listOf(
+                MarketQueryFilter("posterId", MarketQueryOperator.EQUALS, "poster-1"),
+                MarketQueryFilter("status", MarketQueryOperator.EQUALS, "open")
+            ),
+            tasks.filters
+        )
+        assertEquals(MarketQueryBuilders.MAX_DELTA_PAGE_SIZE, tasks.limit)
+
+        assertEquals(
+            listOf(
+                MarketQueryFilter("sellerId", MarketQueryOperator.EQUALS, "seller-1"),
+                MarketQueryFilter("status", MarketQueryOperator.EQUALS, "active")
+            ),
+            offers.filters
+        )
+        assertEquals(MarketQueryBuilders.MAX_DELTA_PAGE_SIZE, offers.limit)
+    }
+
+    @Test
     fun ownerQueriesRejectBlankUidAndAllQueriesRejectInvalidPageSizes() {
         assertThrows(IllegalArgumentException::class.java) {
             MarketQueryBuilders.myTasksPlan(" ")

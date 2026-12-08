@@ -8,6 +8,7 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Transaction
@@ -71,6 +72,18 @@ data class MarketSupportDraft(
     val relatedId: String? = null
 )
 
+/** A signed-in user's proposal together with its parent task when Rules allow that task read. */
+data class MarketAppliedTask(
+    val proposal: MarketProposal,
+    val task: MarketTask?
+)
+
+/** Outcome of assignment plus best-effort closure of the remaining proposals. */
+data class MarketProposalAcceptance(
+    val conversationId: String,
+    val otherProposalsClosed: Boolean
+)
+
 /**
  * The only Firestore write boundary for Market documents.
  *
@@ -124,6 +137,267 @@ class MarketRepository(
         }
     }
 
+    /** Loads this user's owner-scoped offers for My Offers. */
+    fun loadMyOffers(pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE): Task<List<MarketOffer>> {
+        val uid = requireVerifiedUid()
+        return MarketQueryBuilders.myOffers(firestore, uid, pageSize = pageSize).get()
+            .continueWith { completed ->
+                if (!completed.isSuccessful) {
+                    throw completed.exception ?: IllegalStateException("Your offers could not be loaded.")
+                }
+                val snapshot = completed.result
+                    ?: throw IllegalStateException("Your offers could not be loaded.")
+                snapshot.documents.mapNotNull(MarketConverters::offer)
+            }
+    }
+
+    /** Loads reports filed by the signed-in student with the required reporterId filter. */
+    fun loadMyReports(pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE): Task<List<MarketReport>> {
+        val uid = requireVerifiedUid()
+        return MarketQueryBuilders.myReports(firestore, uid, pageSize = pageSize).get()
+            .continueWith { completed ->
+                if (!completed.isSuccessful) {
+                    throw completed.exception ?: IllegalStateException("Your reports could not be loaded.")
+                }
+                val snapshot = completed.result
+                    ?: throw IllegalStateException("Your reports could not be loaded.")
+                snapshot.documents.mapNotNull(MarketConverters::report)
+            }
+    }
+
+    /** Loads notices only from the signed-in student's own notices subcollection. */
+    fun loadMyNotices(
+        unreadOnly: Boolean = false,
+        pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE
+    ): Task<List<MarketNotice>> {
+        val uid = requireSignedInUid()
+        return MarketQueryBuilders.myNotices(firestore, uid,
+            read = if (unreadOnly) false else null, pageSize = pageSize).get()
+            .continueWith { completed ->
+                if (!completed.isSuccessful) {
+                    throw completed.exception ?: IllegalStateException("Your Market notices could not be loaded.")
+                }
+                val snapshot = completed.result
+                    ?: throw IllegalStateException("Your Market notices could not be loaded.")
+                snapshot.documents.mapNotNull { MarketConverters.notice(it, uid) }
+            }
+    }
+
+    /** Loads open, replied-to and resolved support tickets belonging to this account. */
+    fun loadMySupportTickets(pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE): Task<List<MarketSupportTicket>> {
+        val uid = requireVerifiedUid()
+        val reads = MarketSupportStatus.values().map { status ->
+            MarketQueryBuilders.mySupportTickets(firestore, uid, status, pageSize).get()
+        }
+        return Tasks.whenAllSuccess<QuerySnapshot>(reads).continueWith { completed ->
+            if (!completed.isSuccessful) {
+                throw completed.exception ?: IllegalStateException("Your support requests could not be loaded.")
+            }
+            completed.result.orEmpty().flatMap { snapshot ->
+                snapshot.documents.mapNotNull(MarketConverters::supportTicket)
+            }.distinctBy { it.id }.sortedByDescending { it.updatedAt }
+        }
+    }
+
+    /** Reads the signed-in participant's task rating, if one has already been submitted. */
+    fun loadMyTaskRating(taskId: String): Task<MarketRating?> {
+        val uid = requireSignedInUid()
+        require(taskId.isNotBlank()) { "A task is required." }
+        return firestore.collection(RATINGS).document(MarketRepositoryPolicy.ratingId(taskId, uid))
+            .get().continueWith { completed ->
+                if (!completed.isSuccessful) {
+                    throw completed.exception ?: IllegalStateException("Your task rating could not be checked.")
+                }
+                val snapshot = completed.result
+                    ?: throw IllegalStateException("Your task rating could not be checked.")
+                if (!snapshot.exists()) null else MarketConverters.rating(snapshot)
+                    ?: throw IllegalStateException("Your task rating has invalid data.")
+            }
+    }
+
+    /** Loads tasks posted by the signed-in student through the owner-scoped query builder. */
+    fun loadMyTasks(pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE): Task<List<MarketTask>> {
+        val uid = requireVerifiedUid()
+        return MarketQueryBuilders.myTasks(firestore, uid, pageSize = pageSize)
+            .get()
+            .continueWith { completed ->
+                if (!completed.isSuccessful) {
+                    throw completed.exception
+                        ?: IllegalStateException("Your posted tasks could not be loaded.")
+                }
+                val snapshot = completed.result
+                    ?: throw IllegalStateException("Your posted tasks could not be loaded.")
+                snapshot.documents.mapNotNull { document ->
+                    if (!document.exists()) null else MarketConverters.task(document)
+                }
+            }
+    }
+
+    /**
+     * Loads proposals created by the signed-in student with the required collection-group
+     * filter, then joins parent task documents when Firestore Rules permit those reads. Closed
+     * tasks may be unavailable to a proposer; their real proposal still remains visible.
+     */
+    fun loadMyAppliedTasks(): Task<List<MarketAppliedTask>> {
+        val uid = requireVerifiedUid()
+        return MarketQueryBuilders.appliedProposals(firestore, uid)
+            .get()
+            .continueWithTask { completed ->
+                if (!completed.isSuccessful) {
+                    return@continueWithTask Tasks.forException(
+                        completed.exception
+                            ?: IllegalStateException("Your proposals could not be loaded.")
+                    )
+                }
+                val snapshot = completed.result
+                    ?: return@continueWithTask Tasks.forException(
+                        IllegalStateException("Your proposals could not be loaded.")
+                    )
+                val entries = snapshot.documents.mapNotNull { document ->
+                    val parent = document.reference.parent.parent ?: return@mapNotNull null
+                    val proposal = MarketConverters.proposal(document, parent.id)
+                        ?: return@mapNotNull null
+                    proposal to parent
+                }
+                val taskReads = entries.map { (_, taskReference) ->
+                    taskReference.get().continueWith { taskRead ->
+                        if (!taskRead.isSuccessful) {
+                            null
+                        } else {
+                            taskRead.result?.let { taskSnapshot ->
+                                if (taskSnapshot.exists()) MarketConverters.task(taskSnapshot) else null
+                            }
+                        }
+                    }
+                }
+                Tasks.whenAllSuccess<MarketTask?>(taskReads).continueWith { joined ->
+                    if (!joined.isSuccessful) {
+                        throw joined.exception
+                            ?: IllegalStateException("Your proposal details could not be loaded.")
+                    }
+                    val tasks = joined.result.orEmpty()
+                    entries.mapIndexed { index, (proposal, _) ->
+                        MarketAppliedTask(proposal = proposal, task = tasks.getOrNull(index))
+                    }
+                }
+            }
+    }
+
+    /** Loads a single task only after checking the signed-in account owns it. */
+    fun loadOwnedTask(taskId: String): Task<MarketTask?> {
+        val uid = requireVerifiedUid()
+        require(taskId.isNotBlank()) { "A task is required." }
+        return firestore.collection(TASKS).document(taskId).get().continueWith { completed ->
+            if (!completed.isSuccessful) {
+                throw completed.exception
+                    ?: IllegalStateException("The task could not be loaded.")
+            }
+            val snapshot = completed.result
+                ?: throw IllegalStateException("The task could not be loaded.")
+            if (!snapshot.exists()) return@continueWith null
+            val task = MarketConverters.task(snapshot)
+                ?: throw IllegalStateException("This task has invalid data. Contact Market support.")
+            require(task.posterId == uid) { "Only the task poster can open this task." }
+            task
+        }
+    }
+
+    /** Loads proposals only under a task the current verified account owns. */
+    fun loadTaskProposals(
+        taskId: String,
+        pageSize: Int = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+    ): Task<List<MarketProposal>> {
+        requireVerifiedUid()
+        require(taskId.isNotBlank()) { "A task is required." }
+        return MarketQueryBuilders.taskProposals(firestore, taskId, pageSize = pageSize)
+            .get()
+            .continueWith { completed ->
+                if (!completed.isSuccessful) {
+                    throw completed.exception
+                        ?: IllegalStateException("Proposals could not be loaded.")
+                }
+                val snapshot = completed.result
+                    ?: throw IllegalStateException("Proposals could not be loaded.")
+                snapshot.documents.mapNotNull { document ->
+                    MarketConverters.proposal(document, taskId)
+                }
+            }
+    }
+
+    /** Loads the current user's Market conversations using the participant-scoped query. */
+    fun loadMyMarketConversations(): Task<List<MarketConversation>> {
+        val uid = requireVerifiedUid()
+        return MarketQueryBuilders.marketChats(firestore, uid).get().continueWith { completed ->
+            if (!completed.isSuccessful) {
+                throw completed.exception ?: IllegalStateException("Your Market conversations could not be loaded.")
+            }
+            val snapshot = completed.result
+                ?: throw IllegalStateException("Your Market conversations could not be loaded.")
+            snapshot.documents.map { document ->
+                val conversation = MarketConverters.conversation(document)
+                    ?: throw IllegalStateException("A Market conversation has invalid data.")
+                require(uid in conversation.participants) {
+                    "This Market conversation does not belong to your account."
+                }
+                conversation
+            }
+        }
+    }
+
+    /** Reads a conversation only for one of its verified participants. */
+    fun loadMarketConversation(conversationId: String): Task<MarketConversation?> {
+        val uid = requireVerifiedUid()
+        require(conversationId.isNotBlank()) { "A Market conversation is required." }
+        return firestore.collection(MARKET_CONVERSATIONS).document(conversationId).get()
+            .continueWith { completed ->
+                if (!completed.isSuccessful) {
+                    throw completed.exception ?: IllegalStateException("The Market conversation could not be loaded.")
+                }
+                val snapshot = completed.result
+                    ?: throw IllegalStateException("The Market conversation could not be loaded.")
+                if (!snapshot.exists()) return@continueWith null
+                val conversation = MarketConverters.conversation(snapshot)
+                    ?: throw IllegalStateException("This Market conversation has invalid data.")
+                require(uid in conversation.participants) {
+                    "You are not a participant in this Market conversation."
+                }
+                conversation
+            }
+    }
+
+    /** Real-time, participant-scoped text messages for one Market conversation. */
+    fun listenMarketMessages(
+        conversation: MarketConversation,
+        onUpdate: (List<MarketConversationMessage>, Exception?) -> Unit
+    ): ListenerRegistration {
+        val uid = requireVerifiedUid()
+        require(uid in conversation.participants) { "You are not a participant in this Market conversation." }
+        return firestore.collection(MARKET_CONVERSATIONS).document(conversation.id)
+            .collection(MESSAGES)
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .limitToLast(MAX_LIVE_CHAT_MESSAGES.toLong())
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    onUpdate(emptyList(), error)
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) {
+                    onUpdate(emptyList(), IllegalStateException("Market messages could not be loaded."))
+                    return@addSnapshotListener
+                }
+                val rows = snapshot.documents.mapNotNull { document ->
+                    MarketConverters.message(document, conversation.id)
+                }
+                if (rows.size != snapshot.documents.size || rows.any {
+                    it.senderUid !in conversation.participants || it.recipientUid !in conversation.participants
+                }) {
+                    onUpdate(emptyList(), IllegalStateException("This conversation contains invalid message data."))
+                } else {
+                    onUpdate(rows, null)
+                }
+            }
+    }
+
     /**
      * Reads another signed-in user's public aggregate Market rating through the query builder.
      * No private profile fields or individual rating comments are needed by the feed.
@@ -158,6 +432,50 @@ class MarketRepository(
             pageSize = pageSize,
             startAfter = startAfter
         ).get()
+    }
+
+    /**
+     * Real-time public Requests feed. The listener uses the exact same rule-compatible
+     * public filters and ordering as the paged feed, so every verified student (including
+     * the poster) receives newly published public tasks while the screen is open.
+     */
+    fun listenPublicTasksPage(
+        category: String? = null,
+        pinnedFirst: Boolean = true,
+        pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE,
+        onUpdate: (QuerySnapshot?, Exception?) -> Unit
+    ): ListenerRegistration {
+        requireVerifiedUid()
+        return MarketQueryBuilders.publicTasks(
+            firestore = firestore,
+            category = category,
+            pinnedFirst = pinnedFirst,
+            pageSize = pageSize
+        ).addSnapshotListener { snapshot, error ->
+            onUpdate(snapshot, error)
+        }
+    }
+
+    /**
+     * Real-time public Offers feed. The listener uses the same rule-compatible filters
+     * and ordering as the paged feed so all verified students see newly published offers
+     * while the Offers screen is open.
+     */
+    fun listenPublicOffersPage(
+        category: String? = null,
+        pinnedFirst: Boolean = true,
+        pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE,
+        onUpdate: (QuerySnapshot?, Exception?) -> Unit
+    ): ListenerRegistration {
+        requireVerifiedUid()
+        return MarketQueryBuilders.publicOffers(
+            firestore = firestore,
+            category = category,
+            pinnedFirst = pinnedFirst,
+            pageSize = pageSize
+        ).addSnapshotListener { snapshot, error ->
+            onUpdate(snapshot, error)
+        }
     }
 
     /** Public Offers page with the same verified-session boundary as Requests. */
@@ -329,23 +647,31 @@ class MarketRepository(
             draft.moderation == MarketModerationStatus.UNDER_REVIEW) {
             "A new task must be public or sent for review."
         }
-        val taskRef = firestore.collection(TASKS).document()
         val profileRef = marketProfileRef(uid)
-        val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
-        val expiresAt = MarketRepositoryPolicy.taskExpiry(createdAt)
 
-        return firestore.runTransaction { tx ->
-            val profile = tx.get(profileRef)
-            require(profile.exists()) { "Your Market profile is not ready yet." }
-            requirePostingAllowed(profile, nowMillis())
-            require(profile.long("openTasks") < MAX_OPEN_TASKS) {
-                "You have reached the 3 open task limit."
+        return reconcileExpiredOwnerTasksBeforePosting().continueWithTask { cleanup ->
+            if (!cleanup.isSuccessful) {
+                return@continueWithTask Tasks.forException<String>(
+                    cleanup.exception ?: IllegalStateException("Expired tasks could not be reconciled.")
+                )
             }
-            val studentProfile = tx.get(studentProfileRef(uid))
-            val posterName = requireValidDisplayName(studentProfile.getString("displayName"))
+            // Generate timestamps only after preflight so the Rules' request-time window
+            // is not consumed by expiry queries and cleanup transactions.
+            val taskRef = firestore.collection(TASKS).document()
+            val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
+            val expiresAt = MarketRepositoryPolicy.taskExpiry(createdAt)
+            firestore.runTransaction { tx ->
+                val profile = tx.get(profileRef)
+                require(profile.exists()) { "Your Market profile is not ready yet." }
+                requirePostingAllowed(profile, nowMillis())
+                require(profile.long("openTasks") < MAX_OPEN_TASKS) {
+                    "You have reached the 3 open task limit."
+                }
+                val studentProfile = tx.get(studentProfileRef(uid))
+                val posterName = requireValidDisplayName(studentProfile.getString("displayName"))
 
-            val data = linkedMapOf<String, Any?>(
-                "title" to draft.title,
+                val data = linkedMapOf<String, Any?>(
+                    "title" to draft.title,
                 "category" to draft.category,
                 "description" to draft.description,
                 "budgetType" to draft.budgetType.wireValue,
@@ -363,16 +689,17 @@ class MarketRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
                 "expiresAt" to expiresAt
             )
-            draft.courseTag?.let { data["courseTag"] = it }
-            draft.budgetAmount?.let { data["budgetAmount"] = it }
+                draft.courseTag?.let { data["courseTag"] = it }
+                draft.budgetAmount?.let { data["budgetAmount"] = it }
 
-            tx.set(taskRef, data)
-            tx.update(profileRef, mapOf(
-                "openTasks" to profile.long("openTasks").toInt() + 1,
-                "lastMutation" to mutationMap("task", "create", taskRef.id),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ))
-            taskRef.id
+                tx.set(taskRef, data)
+                tx.update(profileRef, mapOf(
+                    "openTasks" to profile.long("openTasks").toInt() + 1,
+                    "lastMutation" to mutationMap("task", "create", taskRef.id),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                taskRef.id
+            }
         }
     }
 
@@ -632,7 +959,7 @@ class MarketRepository(
     }
 
     /** Assignment, accepted proposal, poster counter decrement, and task chat are one transaction. */
-    fun acceptProposal(taskId: String, proposerUid: String): Task<String> {
+    fun acceptProposal(taskId: String, proposerUid: String): Task<MarketProposalAcceptance> {
         val uid = requireVerifiedUid()
         require(proposerUid.isNotBlank() && proposerUid != uid) { "Choose a valid proposal." }
         val taskRef = firestore.collection(TASKS).document(taskId)
@@ -644,7 +971,7 @@ class MarketRepository(
         )
         val conversationRef = firestore.collection(MARKET_CONVERSATIONS).document(conversationId)
 
-        return firestore.runTransaction { tx ->
+        val assignment = firestore.runTransaction { tx ->
             val task = tx.get(taskRef)
             val proposal = tx.get(proposalRef)
             val posterProfile = tx.get(posterProfileRef)
@@ -688,6 +1015,53 @@ class MarketRepository(
             ))
             conversationId
         }
+
+        // Android Firestore transactions read document references, not collection queries.
+        // Assignment closes the task first, so no proposal can be created after this query;
+        // proposals that committed before assignment are then safely declined in a batch.
+        return assignment.continueWithTask { completed ->
+            if (!completed.isSuccessful) {
+                return@continueWithTask Tasks.forException<MarketProposalAcceptance>(
+                    completed.exception ?: IllegalStateException("The proposal could not be accepted.")
+                )
+            }
+            val acceptedConversationId = completed.result
+                ?: return@continueWithTask Tasks.forException<MarketProposalAcceptance>(
+                    IllegalStateException("The proposal was accepted without a conversation ID.")
+                )
+            taskRef.collection(PROPOSALS)
+                .whereIn("status", listOf(
+                    MarketProposalStatus.SENT.wireValue,
+                    MarketProposalStatus.SHORTLISTED.wireValue
+                ))
+                .get()
+                .continueWithTask { pending ->
+                    if (!pending.isSuccessful) {
+                        return@continueWithTask Tasks.forResult(
+                            MarketProposalAcceptance(acceptedConversationId, otherProposalsClosed = false)
+                        )
+                    }
+                    val remaining = pending.result?.documents.orEmpty().filter { it.id != proposerUid }
+                    if (remaining.isEmpty()) {
+                        return@continueWithTask Tasks.forResult(
+                            MarketProposalAcceptance(acceptedConversationId, otherProposalsClosed = true)
+                        )
+                    }
+                    val batch = firestore.batch()
+                    remaining.forEach { otherProposal ->
+                        batch.update(otherProposal.reference, mapOf(
+                            "status" to MarketProposalStatus.DECLINED.wireValue,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ))
+                    }
+                    batch.commit().continueWith { closed ->
+                        MarketProposalAcceptance(
+                            acceptedConversationId,
+                            otherProposalsClosed = closed.isSuccessful
+                        )
+                    }
+                }
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -701,20 +1075,27 @@ class MarketRepository(
             draft.moderation == MarketModerationStatus.UNDER_REVIEW) {
             "A new offer must be public or sent for review."
         }
-        val offerRef = firestore.collection(OFFERS).document()
         val profileRef = marketProfileRef(uid)
-        val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
-        val expiresAt = MarketRepositoryPolicy.offerExpiry(createdAt)
 
-        return firestore.runTransaction { tx ->
-            val profile = tx.get(profileRef)
-            require(profile.exists()) { "Your Market profile is not ready yet." }
-            requirePostingAllowed(profile, nowMillis())
-            require(profile.long("activeOffers") < MAX_ACTIVE_OFFERS) {
-                "You have reached the 5 active offer limit."
+        return reconcileExpiredOwnerOffersBeforePosting().continueWithTask { cleanup ->
+            if (!cleanup.isSuccessful) {
+                return@continueWithTask Tasks.forException<String>(
+                    cleanup.exception ?: IllegalStateException("Expired offers could not be reconciled.")
+                )
             }
-            val studentProfile = tx.get(studentProfileRef(uid))
-            val sellerName = requireValidDisplayName(studentProfile.getString("displayName"))
+            // Generate timestamps after cleanup so request-time validation stays fresh.
+            val offerRef = firestore.collection(OFFERS).document()
+            val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
+            val expiresAt = MarketRepositoryPolicy.offerExpiry(createdAt)
+            firestore.runTransaction { tx ->
+                val profile = tx.get(profileRef)
+                require(profile.exists()) { "Your Market profile is not ready yet." }
+                requirePostingAllowed(profile, nowMillis())
+                require(profile.long("activeOffers") < MAX_ACTIVE_OFFERS) {
+                    "You have reached the 5 active offer limit."
+                }
+                val studentProfile = tx.get(studentProfileRef(uid))
+                val sellerName = requireValidDisplayName(studentProfile.getString("displayName"))
 
             val data = linkedMapOf<String, Any?>(
                 "title" to draft.title,
@@ -733,17 +1114,18 @@ class MarketRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
                 "expiresAt" to expiresAt
             )
-            draft.courseTag?.let { data["courseTag"] = it }
-            draft.priceAmount?.let { data["priceAmount"] = it }
-            draft.thumbnail?.let { data["thumbnail"] = it }
+                draft.courseTag?.let { data["courseTag"] = it }
+                draft.priceAmount?.let { data["priceAmount"] = it }
+                draft.thumbnail?.let { data["thumbnail"] = it }
 
-            tx.set(offerRef, data)
-            tx.update(profileRef, mapOf(
-                "activeOffers" to profile.long("activeOffers").toInt() + 1,
-                "lastMutation" to mutationMap("offer", "create", offerRef.id),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ))
-            offerRef.id
+                tx.set(offerRef, data)
+                tx.update(profileRef, mapOf(
+                    "activeOffers" to profile.long("activeOffers").toInt() + 1,
+                    "lastMutation" to mutationMap("offer", "create", offerRef.id),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                offerRef.id
+            }
         }
     }
 
@@ -2083,6 +2465,134 @@ class MarketRepository(
         return values
     }
 
+    /**
+     * Posting preflight: close the current user's expired open tasks before evaluating
+     * the 3-open-task limit. Queries are owner-scoped and capped well above the active
+     * listing limit. Each close remains the existing rule-valid atomic task/profile
+     * transaction; a final re-read confirms that no expired open task remains.
+     */
+    private fun reconcileExpiredOwnerTasksBeforePosting(): Task<Void> {
+        val uid = requireVerifiedUid()
+        val query = MarketQueryBuilders.myTasks(
+            firestore = firestore,
+            uid = uid,
+            status = MarketTaskStatus.OPEN,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        )
+        return query.get().continueWithTask { loaded ->
+            if (!loaded.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(
+                    loaded.exception ?: IllegalStateException("Your open tasks could not be checked.")
+                )
+            }
+            val now = nowMillis()
+            val expiredIds = loaded.result?.documents.orEmpty().mapNotNull { document ->
+                val expiry = document.getTimestamp("expiresAt")
+                    ?: throw IllegalStateException("An open task has no valid expiry time.")
+                document.id.takeIf { now > expiry.toDate().time }
+            }
+            val expiryTasks = expiredIds.map { taskId ->
+                try {
+                    expireTask(taskId)
+                } catch (failure: Exception) {
+                    Tasks.forException<Boolean>(failure)
+                }
+            }
+            Tasks.whenAllComplete(expiryTasks).continueWithTask {
+                confirmNoExpiredOwnerTasksRemain(uid, nowMillis())
+            }
+        }
+    }
+
+    private fun confirmNoExpiredOwnerTasksRemain(uid: String, now: Long): Task<Void> =
+        MarketQueryBuilders.myTasks(
+            firestore = firestore,
+            uid = uid,
+            status = MarketTaskStatus.OPEN,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        ).get().continueWithTask { verified ->
+            if (!verified.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(
+                    verified.exception ?: IllegalStateException("Expired task cleanup could not be verified.")
+                )
+            }
+            val expiredRemain = verified.result?.documents.orEmpty().any { document ->
+                val expiry = document.getTimestamp("expiresAt")
+                    ?: return@any true
+                now > expiry.toDate().time
+            }
+            if (expiredRemain) {
+                Tasks.forException<Void>(
+                    IllegalStateException("Some expired tasks could not be closed. Refresh My Tasks and try again.")
+                )
+            } else {
+                Tasks.forResult<Void>(null)
+            }
+        }
+
+    /**
+     * Posting preflight for offers. It expires stale active owner offers before the
+     * 5-active-offer limit is checked and confirms the cleanup with a second owner query.
+     */
+    private fun reconcileExpiredOwnerOffersBeforePosting(): Task<Void> {
+        val uid = requireVerifiedUid()
+        val query = MarketQueryBuilders.myOffers(
+            firestore = firestore,
+            uid = uid,
+            status = MarketOfferStatus.ACTIVE,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        )
+        return query.get().continueWithTask { loaded ->
+            if (!loaded.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(
+                    loaded.exception ?: IllegalStateException("Your active offers could not be checked.")
+                )
+            }
+            val now = nowMillis()
+            val expiredIds = loaded.result?.documents.orEmpty().mapNotNull { document ->
+                val expiry = document.getTimestamp("expiresAt")
+                    ?: throw IllegalStateException("An active offer has no valid expiry time.")
+                document.id.takeIf { now > expiry.toDate().time }
+            }
+            val expiryTasks = expiredIds.map { offerId ->
+                try {
+                    expireOffer(offerId)
+                } catch (failure: Exception) {
+                    Tasks.forException<Boolean>(failure)
+                }
+            }
+            Tasks.whenAllComplete(expiryTasks).continueWithTask {
+                confirmNoExpiredOwnerOffersRemain(uid, nowMillis())
+            }
+        }
+    }
+
+    private fun confirmNoExpiredOwnerOffersRemain(uid: String, now: Long): Task<Void> =
+        MarketQueryBuilders.myOffers(
+            firestore = firestore,
+            uid = uid,
+            status = MarketOfferStatus.ACTIVE,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        ).get().continueWithTask { verified ->
+            if (!verified.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(
+                    verified.exception ?: IllegalStateException("Expired offer cleanup could not be verified.")
+                )
+            }
+            val expiredRemain = verified.result?.documents.orEmpty().any { document ->
+                val expiry = document.getTimestamp("expiresAt")
+                    ?: return@any true
+                now > expiry.toDate().time
+            }
+            if (expiredRemain) {
+                Tasks.forException<Void>(
+                    IllegalStateException("Some expired offers could not be closed. Refresh My Offers and try again.")
+                )
+            } else {
+                Tasks.forResult<Void>(null)
+            }
+        }
+
     private fun validateTaskDraft(draft: MarketTaskDraft) {
         val map = linkedMapOf<String, Any?>(
             "title" to draft.title,
@@ -2359,6 +2869,7 @@ class MarketRepository(
         const val USER_STATS = "userStats"
         const val MARKET_CONVERSATIONS = "marketConversations"
         const val MESSAGES = "messages"
+        const val MAX_LIVE_CHAT_MESSAGES = 100
         const val USERS = "users"
         const val NOTICES = "notices"
         const val SUPPORT = "support"
