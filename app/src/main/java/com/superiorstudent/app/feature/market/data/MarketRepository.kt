@@ -647,10 +647,7 @@ class MarketRepository(
             draft.moderation == MarketModerationStatus.UNDER_REVIEW) {
             "A new task must be public or sent for review."
         }
-        val taskRef = firestore.collection(TASKS).document()
         val profileRef = marketProfileRef(uid)
-        val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
-        val expiresAt = MarketRepositoryPolicy.taskExpiry(createdAt)
 
         return reconcileExpiredOwnerTasksBeforePosting().continueWithTask { cleanup ->
             if (!cleanup.isSuccessful) {
@@ -658,6 +655,11 @@ class MarketRepository(
                     cleanup.exception ?: IllegalStateException("Expired tasks could not be reconciled.")
                 )
             }
+            // Generate timestamps only after preflight so the Rules' request-time window
+            // is not consumed by expiry queries and cleanup transactions.
+            val taskRef = firestore.collection(TASKS).document()
+            val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
+            val expiresAt = MarketRepositoryPolicy.taskExpiry(createdAt)
             firestore.runTransaction { tx ->
                 val profile = tx.get(profileRef)
                 require(profile.exists()) { "Your Market profile is not ready yet." }
@@ -665,11 +667,11 @@ class MarketRepository(
                 require(profile.long("openTasks") < MAX_OPEN_TASKS) {
                     "You have reached the 3 open task limit."
                 }
-            val studentProfile = tx.get(studentProfileRef(uid))
-            val posterName = requireValidDisplayName(studentProfile.getString("displayName"))
+                val studentProfile = tx.get(studentProfileRef(uid))
+                val posterName = requireValidDisplayName(studentProfile.getString("displayName"))
 
-            val data = linkedMapOf<String, Any?>(
-                "title" to draft.title,
+                val data = linkedMapOf<String, Any?>(
+                    "title" to draft.title,
                 "category" to draft.category,
                 "description" to draft.description,
                 "budgetType" to draft.budgetType.wireValue,
@@ -687,15 +689,15 @@ class MarketRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
                 "expiresAt" to expiresAt
             )
-            draft.courseTag?.let { data["courseTag"] = it }
-            draft.budgetAmount?.let { data["budgetAmount"] = it }
+                draft.courseTag?.let { data["courseTag"] = it }
+                draft.budgetAmount?.let { data["budgetAmount"] = it }
 
-            tx.set(taskRef, data)
-            tx.update(profileRef, mapOf(
-                "openTasks" to profile.long("openTasks").toInt() + 1,
-                "lastMutation" to mutationMap("task", "create", taskRef.id),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ))
+                tx.set(taskRef, data)
+                tx.update(profileRef, mapOf(
+                    "openTasks" to profile.long("openTasks").toInt() + 1,
+                    "lastMutation" to mutationMap("task", "create", taskRef.id),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
                 taskRef.id
             }
         }
@@ -1073,10 +1075,7 @@ class MarketRepository(
             draft.moderation == MarketModerationStatus.UNDER_REVIEW) {
             "A new offer must be public or sent for review."
         }
-        val offerRef = firestore.collection(OFFERS).document()
         val profileRef = marketProfileRef(uid)
-        val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
-        val expiresAt = MarketRepositoryPolicy.offerExpiry(createdAt)
 
         return reconcileExpiredOwnerOffersBeforePosting().continueWithTask { cleanup ->
             if (!cleanup.isSuccessful) {
@@ -1084,6 +1083,10 @@ class MarketRepository(
                     cleanup.exception ?: IllegalStateException("Expired offers could not be reconciled.")
                 )
             }
+            // Generate timestamps after cleanup so request-time validation stays fresh.
+            val offerRef = firestore.collection(OFFERS).document()
+            val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
+            val expiresAt = MarketRepositoryPolicy.offerExpiry(createdAt)
             firestore.runTransaction { tx ->
                 val profile = tx.get(profileRef)
                 require(profile.exists()) { "Your Market profile is not ready yet." }
@@ -1091,8 +1094,8 @@ class MarketRepository(
                 require(profile.long("activeOffers") < MAX_ACTIVE_OFFERS) {
                     "You have reached the 5 active offer limit."
                 }
-            val studentProfile = tx.get(studentProfileRef(uid))
-            val sellerName = requireValidDisplayName(studentProfile.getString("displayName"))
+                val studentProfile = tx.get(studentProfileRef(uid))
+                val sellerName = requireValidDisplayName(studentProfile.getString("displayName"))
 
             val data = linkedMapOf<String, Any?>(
                 "title" to draft.title,
@@ -1111,16 +1114,16 @@ class MarketRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
                 "expiresAt" to expiresAt
             )
-            draft.courseTag?.let { data["courseTag"] = it }
-            draft.priceAmount?.let { data["priceAmount"] = it }
-            draft.thumbnail?.let { data["thumbnail"] = it }
+                draft.courseTag?.let { data["courseTag"] = it }
+                draft.priceAmount?.let { data["priceAmount"] = it }
+                draft.thumbnail?.let { data["thumbnail"] = it }
 
-            tx.set(offerRef, data)
-            tx.update(profileRef, mapOf(
-                "activeOffers" to profile.long("activeOffers").toInt() + 1,
-                "lastMutation" to mutationMap("offer", "create", offerRef.id),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ))
+                tx.set(offerRef, data)
+                tx.update(profileRef, mapOf(
+                    "activeOffers" to profile.long("activeOffers").toInt() + 1,
+                    "lastMutation" to mutationMap("offer", "create", offerRef.id),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
                 offerRef.id
             }
         }
