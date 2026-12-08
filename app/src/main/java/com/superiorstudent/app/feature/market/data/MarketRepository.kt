@@ -434,6 +434,28 @@ class MarketRepository(
         ).get()
     }
 
+    /**
+     * Real-time public Requests feed. The listener uses the exact same rule-compatible
+     * public filters and ordering as the paged feed, so every verified student (including
+     * the poster) receives newly published public tasks while the screen is open.
+     */
+    fun listenPublicTasksPage(
+        category: String? = null,
+        pinnedFirst: Boolean = true,
+        pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE,
+        onUpdate: (QuerySnapshot?, Exception?) -> Unit
+    ): ListenerRegistration {
+        requireVerifiedUid()
+        return MarketQueryBuilders.publicTasks(
+            firestore = firestore,
+            category = category,
+            pinnedFirst = pinnedFirst,
+            pageSize = pageSize
+        ).addSnapshotListener { snapshot, error ->
+            onUpdate(snapshot, error)
+        }
+    }
+
     /** Public Offers page with the same verified-session boundary as Requests. */
     fun loadPublicOffersPage(
         category: String? = null,
