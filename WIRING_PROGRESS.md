@@ -104,3 +104,10 @@
 - Build workflow: `.github/workflows/build-apk.yml`; the workflow is configured to run for pushes to `codex/**` branches and upload `superior-student-debug-apk`.
 - This checkpoint does not change Android source, sign-in/session logic, chat, Firestore Rules, Firestore indexes, Firebase production data, or deployment state.
 - Record the resulting Actions run and artifact here after verification.
+
+
+## Fresh APK rebuild request — 8 December 2026
+
+- The previous Build Android APK run #617 completed successfully, but its 7-day artifact retention window has elapsed.
+- A documentation-only commit was pushed to this branch to trigger a fresh build from the same Android source revision.
+- No Android source, login/session logic, chat, Firestore Rules, Firestore indexes, Firebase production data, or deployment state was changed.
