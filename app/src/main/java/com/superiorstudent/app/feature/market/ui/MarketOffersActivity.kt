@@ -500,17 +500,9 @@ class MarketOffersActivity : AppCompatActivity() {
         useDeltaSync: Boolean,
         cacheSavedAt: Long?
     ) {
-        MarketConfigProvider(this).load()
+        MarketConfigProvider(this).loadForPublicFeed()
             .addOnSuccessListener { config ->
                 if (requestGeneration != loadGeneration) return@addOnSuccessListener
-                if (config == null) {
-                    loadingOffers = false
-                    loadingMoreOffers = false
-                    swipeRefresh.isRefreshing = false
-                    loadError = "Market ranking configuration is unavailable. Please try again later."
-                    renderOffers()
-                    return@addOnSuccessListener
-                }
                 currentMarketConfig = config
                 loadOfferPage(profile, config, reset, requestGeneration, cursor, useDeltaSync, cacheSavedAt)
             }
