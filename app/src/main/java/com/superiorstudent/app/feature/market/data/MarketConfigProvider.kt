@@ -78,6 +78,37 @@ class MarketConfigProvider internal constructor(
         return source.task
     }
 
+    /**
+     * Feed-only configuration path. A missing or invalid config document must not
+     * prevent students from browsing public listings. These conservative defaults
+     * are display/ranking inputs only; Firestore Rules remain authoritative for writes.
+     * Permission and network failures are still returned as failures.
+     */
+    fun loadForPublicFeed(): Task<MarketConfig> {
+        val source = TaskCompletionSource<MarketConfig>()
+        loadForPublicFeed { config, failure ->
+            if (failure != null) {
+                source.trySetException(failure)
+            } else {
+                source.trySetResult(config ?: MarketConfigDefaults.PUBLIC_FEED)
+            }
+        }
+        return source.task
+    }
+
+    /** Callback form keeps the fallback policy deterministic and JVM-testable. */
+    internal fun loadForPublicFeed(
+        onComplete: (MarketConfig?, Exception?) -> Unit
+    ) {
+        load { config, failure ->
+            when {
+                failure != null -> onComplete(null, failure)
+                config != null -> onComplete(config, null)
+                else -> onComplete(MarketConfigDefaults.PUBLIC_FEED, null)
+            }
+        }
+    }
+
     /** Internal decision path for deterministic tests; does not depend on Google Task internals. */
     internal fun load(onComplete: (MarketConfig?, Exception?) -> Unit) {
         val cached = cacheStore.read()
@@ -160,4 +191,24 @@ internal object MarketConfigFailurePolicy {
     /** Kept separate so the exact Firestore code mapping is testable on a plain JVM. */
     internal fun isConnectivityFailureCodeName(codeName: String?): Boolean =
         codeName == "UNAVAILABLE" || codeName == "DEADLINE_EXCEEDED"
+}
+
+
+/**
+ * Safe client-side defaults for displaying public feeds when config/market is absent
+ * or invalid. This is not an authorization source and does not alter write rules.
+ */
+internal object MarketConfigDefaults {
+    val PUBLIC_FEED = MarketConfig(
+        announcement = MarketAnnouncement(text = "", active = false, until = null),
+        blockedWords = emptyList(),
+        rankWeights = MarketRankWeights(newness = 60.0, rating = 30.0, match = 10.0),
+        limits = MarketLimits(
+            openTasks = 3,
+            proposalsPerDay = 10,
+            proposalsPerTask = 15,
+            activeOffers = 5,
+            reportsToHide = 3
+        )
+    )
 }
