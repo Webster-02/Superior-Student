@@ -155,6 +155,41 @@ describe('tasks', () => {
     const db = user('bob');
     await assertSucceeds(getDocs(query(collection(db, 'tasks'), where('moderation', '==', 'ok'), where('status', '==', 'open'), orderBy('createdAt', 'desc'), limit(20))));
   });
+  it('shows a newly posted task in the same public Market feed for its owner and other students', async () => {
+    await seedProfile('alice');
+    const taskId = 'shared-market-task';
+    const task = taskSeed(taskId, 'alice');
+    const ownerDb = user('alice');
+    const post = writeBatch(ownerDb);
+    post.set(doc(ownerDb, 'tasks', taskId), task);
+    post.update(doc(ownerDb, 'marketProfiles', 'alice'), {
+      openTasks: 1,
+      updatedAt: serverTimestamp(),
+      lastMutation: {
+        kind: 'task',
+        operation: 'create',
+        targetId: taskId,
+        at: serverTimestamp(),
+      },
+    });
+    await assertSucceeds(post.commit());
+
+    const publicRequests = (db) => query(
+      collection(db, 'tasks'),
+      where('moderation', '==', 'ok'),
+      where('status', '==', 'open'),
+      orderBy('pinned', 'desc'),
+      orderBy('createdAt', 'desc'),
+      limit(20),
+    );
+    const ownerFeed = await assertSucceeds(getDocs(publicRequests(user('alice'))));
+    const otherStudentFeed = await assertSucceeds(getDocs(publicRequests(user('bob'))));
+
+    assert.deepEqual(ownerFeed.docs.map((item) => item.id), [taskId]);
+    assert.deepEqual(otherStudentFeed.docs.map((item) => item.id), [taskId]);
+    assert.equal(otherStudentFeed.docs[0].data().posterId, 'alice');
+  });
+
   it('denies a feed query that can return hidden listings', async () => {
     await seedTask('t1', 'alice');
     await assertFails(getDocs(query(collection(user('bob'), 'tasks'), orderBy('createdAt', 'desc'), limit(20))));
