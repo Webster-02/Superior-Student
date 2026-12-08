@@ -456,6 +456,28 @@ class MarketRepository(
         }
     }
 
+    /**
+     * Real-time public Offers feed. The listener uses the same rule-compatible filters
+     * and ordering as the paged feed so all verified students see newly published offers
+     * while the Offers screen is open.
+     */
+    fun listenPublicOffersPage(
+        category: String? = null,
+        pinnedFirst: Boolean = true,
+        pageSize: Int = MarketQueryBuilders.DEFAULT_PAGE_SIZE,
+        onUpdate: (QuerySnapshot?, Exception?) -> Unit
+    ): ListenerRegistration {
+        requireVerifiedUid()
+        return MarketQueryBuilders.publicOffers(
+            firestore = firestore,
+            category = category,
+            pinnedFirst = pinnedFirst,
+            pageSize = pageSize
+        ).addSnapshotListener { snapshot, error ->
+            onUpdate(snapshot, error)
+        }
+    }
+
     /** Public Offers page with the same verified-session boundary as Requests. */
     fun loadPublicOffersPage(
         category: String? = null,
