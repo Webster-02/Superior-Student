@@ -32,6 +32,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.ListenerRegistration
 import com.superiorstudent.app.R
 import com.superiorstudent.app.feature.market.data.MarketBudgetType
 import com.superiorstudent.app.feature.market.data.MarketConfig
@@ -83,6 +84,8 @@ class MarketRequestsActivity : AppCompatActivity() {
     private val marketRepository by lazy { MarketRepository() }
     private var loadGeneration = 0
     private val feedPageSize = MarketQueryBuilders.DEFAULT_PAGE_SIZE
+    private var publicTasksListener: ListenerRegistration? = null
+    private val liveWindowTaskIds = linkedSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppThemePreferences.applyToApp(this)
@@ -346,7 +349,16 @@ class MarketRequestsActivity : AppCompatActivity() {
         if (::list.isInitialized) loadTasks()
     }
 
+    override fun onStop() {
+        stopPublicTaskFeedListener()
+        super.onStop()
+    }
+
     private fun loadTasks(reset: Boolean = true) {
+        if (reset) {
+            stopPublicTaskFeedListener()
+            liveWindowTaskIds.clear()
+        }
         val user = FirebaseAuth.getInstance().currentUser
         if (user == null || !user.isEmailVerified) {
             loadGeneration++
@@ -459,6 +471,7 @@ class MarketRequestsActivity : AppCompatActivity() {
                             swipeRefresh.isRefreshing = false
                             rebuildTaskPreviews(profile, config)
                             renderRequests()
+                            if (reset) attachPublicTaskFeedListener(profile, config, requestGeneration)
                             maybeFillViewport()
                         }
                         .addOnFailureListener tasksFailed@ { failure ->
@@ -562,6 +575,7 @@ class MarketRequestsActivity : AppCompatActivity() {
                     swipeRefresh.isRefreshing = false
                     rebuildTaskPreviews(profile, config)
                     renderRequests()
+                    attachPublicTaskFeedListener(profile, config, requestGeneration)
                     maybeFillViewport()
                 }
                 .addOnFailureListener deltaPageFailed@ { failure ->
@@ -574,6 +588,77 @@ class MarketRequestsActivity : AppCompatActivity() {
                 }
         }
         fetchChangedPage(null)
+    }
+
+    /**
+     * Keeps the first public Requests page live while this screen is visible.
+     * A newly posted task is merged into the same shared feed for its poster and
+     * every other verified student. The previous live window is reconciled so
+     * tasks that become hidden/closed no longer remain in the visible feed.
+     */
+    private fun attachPublicTaskFeedListener(
+        profile: MarketProfile?,
+        config: MarketConfig,
+        requestGeneration: Int
+    ) {
+        stopPublicTaskFeedListener()
+        val category = selectedCategory.takeIf { it != "All" }
+        publicTasksListener = marketRepository.listenPublicTasksPage(
+            category = category,
+            pinnedFirst = selectedSort != MarketRequestSort.NEWEST,
+            pageSize = feedPageSize
+        ) { snapshot, error ->
+            if (isFinishing || isDestroyed || requestGeneration != loadGeneration) return@listenPublicTasksPage
+            if (error != null) {
+                if (liveTasks.isEmpty()) {
+                    loadError = MarketErrorMapper.map(error).message
+                    renderRequests()
+                }
+                return@listenPublicTasksPage
+            }
+            val currentSnapshot = snapshot ?: return@listenPublicTasksPage
+            val currentWindowIds = currentSnapshot.documents.mapTo(linkedSetOf()) { it.id }
+            val previousWindowIds = liveWindowTaskIds.toSet()
+            loadedTasks.removeAll { it.id in previousWindowIds && it.id !in currentWindowIds }
+
+            val now = System.currentTimeMillis()
+            currentSnapshot.documents.mapNotNull(MarketConverters::task)
+                .filter {
+                    it.status == MarketTaskStatus.OPEN &&
+                        it.moderation == MarketModerationStatus.OK &&
+                        it.reportCount < config.limits.reportsToHide &&
+                        it.deadline.toDate().time > now &&
+                        it.expiresAt.toDate().time > now
+                }
+                .forEach { updatedTask ->
+                    val existingIndex = loadedTasks.indexOfFirst { it.id == updatedTask.id }
+                    if (existingIndex >= 0) loadedTasks[existingIndex] = updatedTask
+                    else loadedTasks.add(updatedTask)
+                }
+
+            liveWindowTaskIds.clear()
+            liveWindowTaskIds.addAll(currentWindowIds)
+            if (selectedCategory == "All") {
+                val cacheTasks = if (selectedSort == MarketRequestSort.NEWEST) {
+                    loadedTasks.sortedByDescending { it.createdAt.seconds }
+                } else {
+                    loadedTasks.sortedWith(
+                        compareByDescending<MarketTask> { it.pinned }
+                            .thenByDescending { it.createdAt.seconds }
+                    )
+                }
+                feedCache.saveTasks(cacheTasks, System.currentTimeMillis())
+            }
+            showingCachedFeed = false
+            loadError = null
+            rebuildTaskPreviews(profile, config)
+            renderRequests()
+        }
+    }
+
+    private fun stopPublicTaskFeedListener() {
+        publicTasksListener?.remove()
+        publicTasksListener = null
     }
 
     private fun restoreCachedTasksForDisplay(uid: String, requestGeneration: Int) {
