@@ -10,3 +10,6 @@ app/build/
 local.properties
 .idea/
 *.iml
+
+# Local Firebase Web app config (public client config, do not commit local edits)
+admin-web/firebase-config.js
