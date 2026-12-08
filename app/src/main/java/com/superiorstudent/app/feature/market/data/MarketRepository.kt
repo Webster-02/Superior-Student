@@ -652,13 +652,19 @@ class MarketRepository(
         val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
         val expiresAt = MarketRepositoryPolicy.taskExpiry(createdAt)
 
-        return firestore.runTransaction { tx ->
-            val profile = tx.get(profileRef)
-            require(profile.exists()) { "Your Market profile is not ready yet." }
-            requirePostingAllowed(profile, nowMillis())
-            require(profile.long("openTasks") < MAX_OPEN_TASKS) {
-                "You have reached the 3 open task limit."
+        return reconcileExpiredOwnerTasksBeforePosting().continueWithTask { cleanup ->
+            if (!cleanup.isSuccessful) {
+                return@continueWithTask Tasks.forException<String>(
+                    cleanup.exception ?: IllegalStateException("Expired tasks could not be reconciled.")
+                )
             }
+            firestore.runTransaction { tx ->
+                val profile = tx.get(profileRef)
+                require(profile.exists()) { "Your Market profile is not ready yet." }
+                requirePostingAllowed(profile, nowMillis())
+                require(profile.long("openTasks") < MAX_OPEN_TASKS) {
+                    "You have reached the 3 open task limit."
+                }
             val studentProfile = tx.get(studentProfileRef(uid))
             val posterName = requireValidDisplayName(studentProfile.getString("displayName"))
 
@@ -690,7 +696,8 @@ class MarketRepository(
                 "lastMutation" to mutationMap("task", "create", taskRef.id),
                 "updatedAt" to FieldValue.serverTimestamp()
             ))
-            taskRef.id
+                taskRef.id
+            }
         }
     }
 
@@ -1071,13 +1078,19 @@ class MarketRepository(
         val createdAt = MarketRepositoryPolicy.safeClientTimestamp(nowMillis())
         val expiresAt = MarketRepositoryPolicy.offerExpiry(createdAt)
 
-        return firestore.runTransaction { tx ->
-            val profile = tx.get(profileRef)
-            require(profile.exists()) { "Your Market profile is not ready yet." }
-            requirePostingAllowed(profile, nowMillis())
-            require(profile.long("activeOffers") < MAX_ACTIVE_OFFERS) {
-                "You have reached the 5 active offer limit."
+        return reconcileExpiredOwnerOffersBeforePosting().continueWithTask { cleanup ->
+            if (!cleanup.isSuccessful) {
+                return@continueWithTask Tasks.forException<String>(
+                    cleanup.exception ?: IllegalStateException("Expired offers could not be reconciled.")
+                )
             }
+            firestore.runTransaction { tx ->
+                val profile = tx.get(profileRef)
+                require(profile.exists()) { "Your Market profile is not ready yet." }
+                requirePostingAllowed(profile, nowMillis())
+                require(profile.long("activeOffers") < MAX_ACTIVE_OFFERS) {
+                    "You have reached the 5 active offer limit."
+                }
             val studentProfile = tx.get(studentProfileRef(uid))
             val sellerName = requireValidDisplayName(studentProfile.getString("displayName"))
 
@@ -1108,7 +1121,8 @@ class MarketRepository(
                 "lastMutation" to mutationMap("offer", "create", offerRef.id),
                 "updatedAt" to FieldValue.serverTimestamp()
             ))
-            offerRef.id
+                offerRef.id
+            }
         }
     }
 
@@ -2447,6 +2461,134 @@ class MarketRepository(
         if (edit.clearThumbnail) values["thumbnail"] = FieldValue.delete()
         return values
     }
+
+    /**
+     * Posting preflight: close the current user's expired open tasks before evaluating
+     * the 3-open-task limit. Queries are owner-scoped and capped well above the active
+     * listing limit. Each close remains the existing rule-valid atomic task/profile
+     * transaction; a final re-read confirms that no expired open task remains.
+     */
+    private fun reconcileExpiredOwnerTasksBeforePosting(): Task<Void> {
+        val uid = requireVerifiedUid()
+        val query = MarketQueryBuilders.myTasks(
+            firestore = firestore,
+            uid = uid,
+            status = MarketTaskStatus.OPEN,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        )
+        return query.get().continueWithTask { loaded ->
+            if (!loaded.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(
+                    loaded.exception ?: IllegalStateException("Your open tasks could not be checked.")
+                )
+            }
+            val now = nowMillis()
+            val expiredIds = loaded.result?.documents.orEmpty().mapNotNull { document ->
+                val expiry = document.getTimestamp("expiresAt")
+                    ?: throw IllegalStateException("An open task has no valid expiry time.")
+                document.id.takeIf { now > expiry.toDate().time }
+            }
+            val expiryTasks = expiredIds.map { taskId ->
+                try {
+                    expireTask(taskId)
+                } catch (failure: Exception) {
+                    Tasks.forException<Boolean>(failure)
+                }
+            }
+            Tasks.whenAllComplete(expiryTasks).continueWithTask {
+                confirmNoExpiredOwnerTasksRemain(uid, nowMillis())
+            }
+        }
+    }
+
+    private fun confirmNoExpiredOwnerTasksRemain(uid: String, now: Long): Task<Void> =
+        MarketQueryBuilders.myTasks(
+            firestore = firestore,
+            uid = uid,
+            status = MarketTaskStatus.OPEN,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        ).get().continueWithTask { verified ->
+            if (!verified.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(
+                    verified.exception ?: IllegalStateException("Expired task cleanup could not be verified.")
+                )
+            }
+            val expiredRemain = verified.result?.documents.orEmpty().any { document ->
+                val expiry = document.getTimestamp("expiresAt")
+                    ?: return@any true
+                now > expiry.toDate().time
+            }
+            if (expiredRemain) {
+                Tasks.forException<Void>(
+                    IllegalStateException("Some expired tasks could not be closed. Refresh My Tasks and try again.")
+                )
+            } else {
+                Tasks.forResult<Void>(null)
+            }
+        }
+
+    /**
+     * Posting preflight for offers. It expires stale active owner offers before the
+     * 5-active-offer limit is checked and confirms the cleanup with a second owner query.
+     */
+    private fun reconcileExpiredOwnerOffersBeforePosting(): Task<Void> {
+        val uid = requireVerifiedUid()
+        val query = MarketQueryBuilders.myOffers(
+            firestore = firestore,
+            uid = uid,
+            status = MarketOfferStatus.ACTIVE,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        )
+        return query.get().continueWithTask { loaded ->
+            if (!loaded.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(
+                    loaded.exception ?: IllegalStateException("Your active offers could not be checked.")
+                )
+            }
+            val now = nowMillis()
+            val expiredIds = loaded.result?.documents.orEmpty().mapNotNull { document ->
+                val expiry = document.getTimestamp("expiresAt")
+                    ?: throw IllegalStateException("An active offer has no valid expiry time.")
+                document.id.takeIf { now > expiry.toDate().time }
+            }
+            val expiryTasks = expiredIds.map { offerId ->
+                try {
+                    expireOffer(offerId)
+                } catch (failure: Exception) {
+                    Tasks.forException<Boolean>(failure)
+                }
+            }
+            Tasks.whenAllComplete(expiryTasks).continueWithTask {
+                confirmNoExpiredOwnerOffersRemain(uid, nowMillis())
+            }
+        }
+    }
+
+    private fun confirmNoExpiredOwnerOffersRemain(uid: String, now: Long): Task<Void> =
+        MarketQueryBuilders.myOffers(
+            firestore = firestore,
+            uid = uid,
+            status = MarketOfferStatus.ACTIVE,
+            pageSize = MarketQueryBuilders.MAX_DELTA_PAGE_SIZE
+        ).get().continueWithTask { verified ->
+            if (!verified.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(
+                    verified.exception ?: IllegalStateException("Expired offer cleanup could not be verified.")
+                )
+            }
+            val expiredRemain = verified.result?.documents.orEmpty().any { document ->
+                val expiry = document.getTimestamp("expiresAt")
+                    ?: return@any true
+                now > expiry.toDate().time
+            }
+            if (expiredRemain) {
+                Tasks.forException<Void>(
+                    IllegalStateException("Some expired offers could not be closed. Refresh My Offers and try again.")
+                )
+            } else {
+                Tasks.forResult<Void>(null)
+            }
+        }
 
     private fun validateTaskDraft(draft: MarketTaskDraft) {
         val map = linkedMapOf<String, Any?>(
