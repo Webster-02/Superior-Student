@@ -4,7 +4,7 @@
 
 **Starting commit:** `c6b7d13578e82bbcb0724aaca1969d3fcccd35ca` (from `feature/market-ui-reference`)
 
-**Current part:** W3–W7 live wiring is implemented on the task branch; W9 is in progress; W10 CI passed and device verification remains.
+**Current part:** W3–W7 live wiring and Requests/Offers feeds are implemented and device-verified. W9 posting-time expiry reconciliation is device-verified; scheduled cleanup for inactive owners remains open. W8 Admin Web sign-in/authorization foundation is now in progress.
 
 **Rules:** No main merge, no deployment, no changes to `firestore.rules`, `firestore.indexes.json` or tests without explicit approval.
 
@@ -20,9 +20,9 @@
 | W5 | Market text-only chat | **IMPLEMENTED — CI verified** | Participant-scoped conversation reads, realtime text messages, send, read markers and task completion action use Market repositories and existing Rules. Run #611 passed. |
 | W6 | Report, block, rating/trust-and-safety | **IMPLEMENTED — CI verified** | Account-owned report history, report submission, optional block, blocked-user management and completed-task ratings use live data. Run #611 passed. |
 | W7 | Notices, support, appeals, settings | **IMPLEMENTED — CI verified** | Live notices/read state, eligible-notice appeals, support ticket create/history/replies, saved preferences and blocked counts are connected. Run #611 passed. |
-| W8 | Admin panel source, admin setup, real admin queries and mutations | NOT STARTED | No admin web source or Firebase Hosting config exists |
-| W9 | Expiry/counter cleanup, offline and consistency | **IN PROGRESS** | My Offers and My Tasks reconcile expired owner listings through transactional repository methods. Wider background cleanup for inactive users and emulator consistency checks remain open. |
-| W10 | Zero fixture/direct write audit, QA checklist, tests/build | **CI VERIFIED — runtime QA pending** | `git diff --check` and runtime fixture/direct-Firestore scans pass. Run #611 passed unit tests, APK build, APK verification and artifact upload; device-level validation against live Firebase remains outstanding. |
+| W8 | Admin panel source, admin setup, real admin queries and mutations | **IN PROGRESS — sign-in/authorization foundation** | Separate `feature/u2u-market-admin-web` branch adds a local-only Admin Web sign-in shell. Verified-email and `admins/{uid}` self-get allowlist checks are implemented. No Hosting config, admin data queries, mutations, or deployment yet. |
+| W9 | Expiry/counter cleanup, offline and consistency | **PARTIALLY COMPLETE — device verified** | My Tasks/My Offers reconcile expired owner listings; new task/offer posting now performs owner-scoped expiry preflight, atomic counter release, and re-read verification. Emulator suite run #59: 72 passed, 0 failed; user confirmed APK #634 checks are perfect. Scheduled background cleanup for inactive owners and broader counter-drift repair remain open. |
+| W10 | Zero fixture/direct write audit, QA checklist, tests/build | **CI + current Market runtime QA verified by user** | APK #634 built successfully; the user installed it and confirmed the latest task/offer posting and expiry/counter checks are working. Requests/Offers cross-account visibility was separately verified on device. Static validation still has the pre-existing pinned Market addendum SHA-256 mismatch; Emulator tests passed. |
 
 ## Per-screen checkpoint
 
@@ -31,8 +31,8 @@
 | Screen | Current status | Next part |
 |---|---|---|
 | 01 Market entry | Student Connect Market tile opens the live Requests feed directly; no separate Market entry counters are shown | Verified |
-| 02 Requests | Feed verified in CI; device/Firebase runtime check still pending | W10 runtime QA |
-| 03 Offers | Feed verified in CI; device/Firebase runtime check still pending | W10 runtime QA |
+| 02 Requests | Live cross-account feed; user device-verified | COMPLETE |
+| 03 Offers | Live cross-account feed; user device-verified | COMPLETE |
 | 04 Menu/badges | Live unread notice count | W7 |
 | 05 Helper task detail | Live feed record, seller aggregate rating, proposal/report actions | W3/W6 |
 | 06 Poster task detail | Live owned task, proposals and lifecycle actions | W3 |
@@ -44,11 +44,11 @@
 | 12 Proposals list | Live proposals and shortlist/decline/accept/chat actions | W3 |
 | 13 Accept sheet | Acceptance is live in Proposals | W3 |
 | 14 Task/Market chat | Live participant-scoped text chat | W5 |
-| 15 My Tasks | Live posted/applied records, withdraw/rate/chat and expiry reconciliation | W3/W9 |
+| 15 My Tasks | Live posted/applied records, withdraw/rate/chat and expiry reconciliation | W3/W9 — device verified |
 | 16 Rate task | Live completed-task rating | W6 |
 | 17 Offer detail | Live details, seller aggregates, report and offer chat | W4/W6 |
 | 18 Post/Edit offer | Live repository create/edit | W4 |
-| 19 My Offers | Live owner offers and lifecycle/expiry actions | W4/W9 |
+| 19 My Offers | Live owner offers and lifecycle/expiry actions | W4/W9 — device verified |
 | 20 Report sheet | Live report and optional block | W6 |
 | 21 States/offline/expiry | Feeds show live loading/error/cache states; isolated gallery is reference-only | W2/W9 |
 | 22 Notices | Live owner-scoped inbox and unread state | W7 |
@@ -123,3 +123,21 @@
 - Permission/network failures are not masked by the fallback.
 - Added JVM tests for missing-config fallback and failure propagation.
 - No production Firestore Rules or data were changed.
+
+
+## W9/W10 device verification checkpoint — 8 December 2026
+
+- User confirmed the latest Android APK **Build #634** works correctly after testing task posting, offer posting, expiry status and owner counter behaviour.
+- Build #634: https://github.com/Webster-02/Superior-Student/actions/runs/48175546259 — successful APK build and upload.
+- Firestore Emulator run #59: https://github.com/Webster-02/Superior-Student/actions/runs/48175558797 — **72 passed, 0 failed**. The overall workflow is marked failed because the existing static validator still reports the pinned Market rules addendum SHA-256 mismatch (36 checks passed, 1 checksum check failed); the Emulator suite itself passed.
+- No production Firestore Rules, indexes, live Firebase data, Android login/session logic, chat or Nearby logic were changed for this checkpoint.
+- W9 still does not include a scheduled/background sweep for inactive owners. The current cleanup is triggered by owner screens and posting preflight; do not describe this as automatic scheduled cleanup.
+
+## W8 Admin Web access foundation — 8 December 2026
+
+- Started separately on branch `feature/u2u-market-admin-web`, based on the verified Market wiring branch.
+- Added `admin-web/` with a responsive sign-in page, Firebase Email/Password login, email-verification requirement, forced ID-token refresh and a self-get check of `admins/{uid}`.
+- The current Rules contract authorizes `admins/{uid}` only when the signed-in UID matches the document ID; list/create/update/delete remain denied. The web app does not create or grant admin access.
+- Added a dashboard shell listing the planned W8 modules. These modules are clearly marked as not connected yet; this first step performs no student-data reads and no Firestore writes.
+- Firebase Web app config is local-only (`admin-web/firebase-config.js`, git-ignored); an example template and setup guide are included. The project owner must register a Web app in the existing Firebase project and create the trusted `admins/{uid}` document in Firebase Console.
+- No Firebase Hosting configuration or deployment was added. Local preview only until the access gate is configured and tested.
