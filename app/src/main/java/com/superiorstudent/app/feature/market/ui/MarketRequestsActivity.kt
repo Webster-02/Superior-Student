@@ -415,17 +415,9 @@ class MarketRequestsActivity : AppCompatActivity() {
 
         fun fetchPage(profile: MarketProfile?) {
             if (requestGeneration != loadGeneration) return
-            MarketConfigProvider(this).load()
+            MarketConfigProvider(this).loadForPublicFeed()
                 .addOnSuccessListener configLoaded@ { config ->
                     if (requestGeneration != loadGeneration) return@configLoaded
-                    if (config == null) {
-                        loadingTasks = false
-                        loadingMoreTasks = false
-                        swipeRefresh.isRefreshing = false
-                        loadError = "Market configuration is unavailable. Please try again later."
-                        renderRequests()
-                        return@configLoaded
-                    }
                     if (useDeltaSync && cacheSavedAt != null) {
                         val sinceMillis = (cacheSavedAt - MarketConfigCachePolicy.FEED_SYNC_CLOCK_SKEW_BUFFER_MILLIS)
                             .coerceAtLeast(0L)
