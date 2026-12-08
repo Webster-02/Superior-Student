@@ -33,6 +33,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.ListenerRegistration
 import com.superiorstudent.app.R
 import com.superiorstudent.app.feature.market.data.MarketConfig
 import com.superiorstudent.app.feature.market.data.MarketConfigCachePolicy
@@ -83,6 +84,9 @@ class MarketOffersActivity : AppCompatActivity() {
     private val marketRepository by lazy { MarketRepository() }
     private var loadGeneration = 0
     private val feedPageSize = MarketQueryBuilders.DEFAULT_PAGE_SIZE
+    private var publicOffersListener: ListenerRegistration? = null
+    private val liveWindowOfferIds = linkedSetOf<String>()
+    private val sellerStatsLoadsInFlight = linkedSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppThemePreferences.applyToApp(this)
@@ -403,12 +407,21 @@ class MarketOffersActivity : AppCompatActivity() {
             }.setNegativeButton("Cancel", null).show()
     }
 
+    override fun onStop() {
+        stopPublicOffersFeedListener()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::list.isInitialized) loadOffers()
     }
 
     private fun loadOffers(reset: Boolean = true) {
+        if (reset) {
+            stopPublicOffersFeedListener()
+            liveWindowOfferIds.clear()
+        }
         val user = FirebaseAuth.getInstance().currentUser
         if (user == null || !user.isEmailVerified) {
             loadGeneration++
