@@ -689,6 +689,7 @@ class MarketOffersActivity : AppCompatActivity() {
         swipeRefresh.isRefreshing = false
         rebuildOfferPreviews(profile, config)
         renderOffers()
+        attachPublicOffersFeedListener(profile, config, requestGeneration)
         maybeFillOfferViewport()
     }
 
@@ -729,7 +730,122 @@ class MarketOffersActivity : AppCompatActivity() {
         }
         showingCachedFeed = false
         renderOffers()
+        if (reset) attachPublicOffersFeedListener(profile, config, requestGeneration)
         maybeFillOfferViewport()
+    }
+
+    /**
+     * Keeps the public Offers page live while this screen is visible. New active offers
+     * are merged for their seller and all other verified students. The prior live window
+     * is reconciled so paused, removed, hidden or displaced offers do not remain stale.
+     */
+    private fun attachPublicOffersFeedListener(
+        profile: MarketProfile?,
+        config: MarketConfig,
+        requestGeneration: Int
+    ) {
+        stopPublicOffersFeedListener()
+        val category = selectedCategory.takeIf { it != "All" }
+        publicOffersListener = marketRepository.listenPublicOffersPage(
+            category = category,
+            pinnedFirst = true,
+            pageSize = feedPageSize
+        ) { snapshot, error ->
+            if (isFinishing || isDestroyed || requestGeneration != loadGeneration) {
+                return@listenPublicOffersPage
+            }
+            if (error != null) {
+                if (liveOffers.isEmpty()) {
+                    loadError = MarketErrorMapper.map(error).message
+                    renderOffers()
+                }
+                return@listenPublicOffersPage
+            }
+            val currentSnapshot = snapshot ?: return@listenPublicOffersPage
+            val currentWindowIds = currentSnapshot.documents.mapTo(linkedSetOf()) { it.id }
+            val previousWindowIds = liveWindowOfferIds.toSet()
+            loadedOffers.removeAll { it.id in previousWindowIds && it.id !in currentWindowIds }
+
+            val blocked = profile?.blockedUids?.toSet().orEmpty()
+            val now = System.currentTimeMillis()
+            val visibleOffers = currentSnapshot.documents.mapNotNull(MarketConverters::offer)
+                .filter {
+                    it.status == MarketOfferStatus.ACTIVE &&
+                        it.moderation == MarketModerationStatus.OK &&
+                        it.reportCount < config.limits.reportsToHide &&
+                        it.expiresAt.toDate().time > now &&
+                        it.sellerId !in blocked
+                }
+            visibleOffers.forEach { updatedOffer ->
+                val existingIndex = loadedOffers.indexOfFirst { it.id == updatedOffer.id }
+                if (existingIndex >= 0) loadedOffers[existingIndex] = updatedOffer
+                else loadedOffers.add(updatedOffer)
+            }
+
+            liveWindowOfferIds.clear()
+            liveWindowOfferIds.addAll(currentWindowIds)
+            if (currentSnapshot.documents.isNotEmpty()) {
+                lastOfferDocument = currentSnapshot.documents.last()
+            } else {
+                lastOfferDocument = null
+            }
+            hasMoreOffers = currentSnapshot.documents.size == feedPageSize
+
+            if (selectedCategory == "All") {
+                val cacheOffers = loadedOffers.sortedWith(
+                    compareByDescending<MarketOffer> { it.pinned }
+                        .thenByDescending { it.renewedAt.seconds }
+                        .thenByDescending { it.createdAt.seconds }
+                )
+                feedCache.saveOffers(cacheOffers, System.currentTimeMillis())
+                feedCache.saveStats(sellerStats.values)
+            }
+            currentMarketProfile = profile
+            currentMarketConfig = config
+            showingCachedFeed = false
+            loadError = null
+
+            val sellerIdsToLoad = visibleOffers.map { it.sellerId }.distinct()
+                .filter { it !in sellerStats && it !in sellerStatsLoadsInFlight }
+            if (sellerIdsToLoad.isEmpty()) {
+                rebuildOfferPreviews(profile, config)
+                renderOffers()
+                return@listenPublicOffersPage
+            }
+
+            sellerStatsLoadsInFlight.addAll(sellerIdsToLoad)
+            val statsTasks = sellerIdsToLoad.map { sellerUid ->
+                marketRepository.loadPublicUserStats(sellerUid)
+            }
+            Tasks.whenAllSuccess<MarketUserStats?>(statsTasks)
+                .addOnSuccessListener statsLoaded@ { results ->
+                    if (requestGeneration != loadGeneration || isFinishing || isDestroyed) {
+                        sellerStatsLoadsInFlight.removeAll(sellerIdsToLoad.toSet())
+                        return@statsLoaded
+                    }
+                    sellerStatsLoadsInFlight.removeAll(sellerIdsToLoad.toSet())
+                    sellerIdsToLoad.zip(results).forEach { (uid, stats) ->
+                        if (stats != null) sellerStats[uid] = stats
+                    }
+                    if (selectedCategory == "All") {
+                        feedCache.saveStats(sellerStats.values)
+                    }
+                    rebuildOfferPreviews(profile, config)
+                    renderOffers()
+                }
+                .addOnFailureListener {
+                    sellerStatsLoadsInFlight.removeAll(sellerIdsToLoad.toSet())
+                    // Seller ratings are supplementary; new public offer cards remain visible.
+                    rebuildOfferPreviews(profile, config)
+                    renderOffers()
+                }
+        }
+    }
+
+    private fun stopPublicOffersFeedListener() {
+        publicOffersListener?.remove()
+        publicOffersListener = null
+        sellerStatsLoadsInFlight.clear()
     }
 
     private fun restoreCachedOffersForDisplay(uid: String, requestGeneration: Int) {
