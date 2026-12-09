@@ -489,22 +489,41 @@ async function submitReportDecision(event) {
       }
 
       if (
-        typeof currentReport.targetType !== "string" ||
-        typeof currentReport.targetId !== "string" ||
-        currentReport.targetId.length > 150
+        typeof currentReport.reporterId !== "string" ||
+        currentReport.reporterId.length === 0 ||
+        decision.reportId.length > 150
       ) {
         throw new Error("REPORT_TARGET_INVALID");
       }
 
-      transaction.update(reportRef, { status: decision.nextStatus });
+      // The published Firestore Rules require the report status, audit record,
+      // and reporter activity notice to be created together in one transaction.
+      const noticeRef = doc(collection(db, "users", currentReport.reporterId, "notices"));
+
+      transaction.update(reportRef, {
+        status: decision.nextStatus,
+        lastAuditLogId: auditRef.id,
+        lastAdminNoticeId: noticeRef.id
+      });
       transaction.set(auditRef, {
         adminId: admin.uid,
-        action: "report_status_changed",
-        targetType: currentReport.targetType,
-        targetId: currentReport.targetId,
+        action: "set_report_status",
+        targetType: "report",
+        targetId: decision.reportId,
         reason: `${currentReport.status} -> ${decision.nextStatus}`,
         note: `Report ID: ${decision.reportId}\nAdmin note: ${note}`,
         createdAt: serverTimestamp()
+      });
+      transaction.set(noticeRef, {
+        type: "activity",
+        title: "Your report was reviewed",
+        body: `An administrator changed your report status to ${humanizeReportValue(decision.nextStatus)}.`,
+        relatedType: "report",
+        relatedId: decision.reportId,
+        read: false,
+        createdAt: serverTimestamp(),
+        canAppeal: false,
+        appealed: false
       });
     });
 
@@ -517,7 +536,7 @@ async function submitReportDecision(event) {
     console.error("Report moderation decision failed:", error);
     let message = "The decision could not be saved. No partial change was committed. Refresh reports and try again.";
     if (error?.code === "permission-denied") {
-      message = "Firestore Rules rejected the status change or audit record. No partial change was committed. Confirm the live rules permit verified admins to update report status and create adminLogs records.";
+      message = "Firestore Rules rejected the report status, audit record, or reporter notice. No partial change was committed. Refresh reports; the published Rules require all three documents in the same transaction.";
     } else if (error?.message === "REPORT_NOT_FOUND") {
       message = "This report no longer exists. Refresh the report list.";
     } else if (error?.message === "REPORT_STATUS_CHANGED") {
