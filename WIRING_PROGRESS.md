@@ -141,3 +141,14 @@
 - Added a dashboard shell listing the planned W8 modules. These modules are clearly marked as not connected yet; this first step performs no student-data reads and no Firestore writes.
 - Firebase Web app config is local-only (`admin-web/firebase-config.js`, git-ignored); an example template and setup guide are included. The project owner must register a Web app in the existing Firebase project and create the trusted `admins/{uid}` document in Firebase Console.
 - No Firebase Hosting configuration or deployment was added. Local preview only until the access gate is configured and tested.
+## W8 Reports & moderation — read-only first increment — 9 December 2026
+
+- Added a working Reports navigation item and Reports & moderation page to the Admin Web dashboard.
+- The page uses the existing Firebase Web SDK session only after user.emailVerified, refreshed ID token, and the existing admins/{uid} allowlist document check have succeeded.
+- The page reads the top-level reports collection, newest first, in pages of 50 using createdAt ordering and document-cursor pagination. Status filtering is client-side over the reports already loaded, avoiding a new compound-index requirement for this first increment.
+- The displayed fields follow the existing report document contract: document ID, targetType, targetId, reporterId, reason, status, and createdAt. The UI does not fetch target documents or reporter email addresses.
+- The source Rules allow verified admins to list reports. Student report reads remain reporter-scoped. Report document updates are separately constrained by Rules to the status field and approved status values, but this increment deliberately provides no status-changing action.
+- Extended Admin Web CI static checks for the Reports page structure, report collection read, cursor pagination, and absence of Firestore write APIs in admin-web/app.js.
+- No Firestore Rules, Firestore indexes, student Android code, production data, or existing login logic were changed. No moderation action or audit log write was introduced.
+- Updated admin-web/README.md with the new read-only scope and the GitHub Pages deployment URL. The existing Pages workflow will publish changes from the Admin Web branch.
+- **Device/browser validation still required:** sign in as the verified admin, open Reports, confirm records load, switch status filters, refresh, and load older reports. A genuine empty collection should display the empty state; a permission-denied response must be investigated against the live Rules before any security changes are considered.
