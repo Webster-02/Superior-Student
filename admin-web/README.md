@@ -109,6 +109,22 @@ The Support & Appeals workspace:
 - Does not query student identity profiles, email addresses, academic IDs, private settings or other unrelated collections.
 - Uses an `updatedAt` ordering and page limit for the inbox; no new composite index is introduced by this query.
 
+## Student-side support inbox
+
+A student-side support inbox already exists inside the Market **Contact support** screen; a second inbox/activity is not required for admin replies:
+
+- The screen has a **Your support requests** section showing the signed-in student's own tickets and current status.
+- Tapping a request opens its conversation transcript: original student message plus all existing replies, labelled as student or U2U support, with timestamps.
+- The student can reply while the ticket is not resolved. The app uses `replyToOwnSupportTicket` and the owner-scoped `support` update rules.
+- The support list is fetched when the screen opens (and after the student sends a reply), rather than maintained as a Firestore realtime listener. Reopen the Contact support screen to fetch the latest admin reply.
+- Source: `MarketSupportActivity.kt` and `MarketRepository.loadMySupportTickets/replyToOwnSupportTicket` in the Android Market branch.
+
+## Admin-owned support ticket guard
+
+The published Rules select the ticket-owner update path first when `request.auth.uid == resource.data.userId`. That path requires a student-authored reply, keeps the status unchanged, and allows only `replies` and `updatedAt` to change. Therefore an admin cannot perform the admin reply/resolve/appeal transaction on a ticket created by the same UID that is signed in as the admin.
+
+The Admin Web now detects tickets where `ticket.userId == auth.currentUser.uid`, leaves them viewable, and hides admin action controls with an explanation. The transaction function also rejects this case before sending any Firestore write. To test admin actions, use a genuine support ticket created by a different student account; do not change production Rules to allow an admin to moderate their own ticket.
+
 ## Deployment
 
 - GitHub Pages publishes the `admin-web/` directory using `.github/workflows/deploy-admin-web-pages.yml`.
