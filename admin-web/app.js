@@ -16,7 +16,8 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  startAfter
+  startAfter,
+  Timestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const firebaseConfig = window.SUPERIOR_FIREBASE_CONFIG ?? {};
@@ -91,6 +92,23 @@ const loadOlderSupportButton = document.querySelector("#load-older-support");
 const supportCount = document.querySelector("#support-count");
 const supportMessage = document.querySelector("#support-message");
 const supportList = document.querySelector("#support-list");
+const supportDetailDialog = document.querySelector("#support-detail-dialog");
+const closeSupportDetailButton = document.querySelector("#close-support-detail");
+const supportDetailTitle = document.querySelector("#support-detail-title");
+const supportDetailId = document.querySelector("#support-detail-id");
+const supportDetailMeta = document.querySelector("#support-detail-meta");
+const supportDetailBody = document.querySelector("#support-detail-body");
+const supportDetailReplies = document.querySelector("#support-detail-replies");
+const supportTicketActions = document.querySelector("#support-ticket-actions");
+const supportAdminReply = document.querySelector("#support-admin-reply");
+const sendSupportReplyButton = document.querySelector("#send-support-reply");
+const resolveSupportTicketButton = document.querySelector("#resolve-support-ticket");
+const supportReplyHint = document.querySelector("#support-reply-hint");
+const appealActions = document.querySelector("#appeal-actions");
+const appealDecisionNote = document.querySelector("#appeal-decision-note");
+const approveAppealButton = document.querySelector("#approve-appeal");
+const rejectAppealButton = document.querySelector("#reject-appeal");
+const supportActionMessage = document.querySelector("#support-action-message");
 
 const REPORT_PAGE_SIZE = 50;
 const LISTING_PAGE_SIZE = 50;
@@ -143,6 +161,8 @@ let supportCache = [];
 let supportCursor = null;
 let supportLoaded = false;
 let supportHaveMore = false;
+let activeSupportTicketId = null;
+let supportActionBusy = false;
 let pendingDecision = null;
 let decisionSubmitting = false;
 
@@ -1046,7 +1066,16 @@ function createSupportCard(ticket) {
   }
   conversation.append(summary, replyList);
 
-  card.append(header, chips, details, meta, conversation);
+  const actions = document.createElement("div");
+  actions.className = "support-card-actions";
+  const openButton = document.createElement("button");
+  openButton.type = "button";
+  openButton.className = "primary-button support-open-button";
+  openButton.dataset.supportId = ticket.id;
+  openButton.textContent = ticket.type === "appeal" ? "Review appeal" : "Open ticket";
+  actions.append(openButton);
+
+  card.append(header, chips, details, meta, conversation, actions);
   return card;
 }
 
@@ -1132,6 +1161,322 @@ async function loadSupport(reset = false) {
       refreshSupportButton.disabled = false;
       loadOlderSupportButton.disabled = false;
       refreshSupportButton.querySelector("span:first-child").textContent = "Refresh requests";
+    }
+  }
+}
+
+function setSupportActionMessage(message, kind = "info") {
+  supportActionMessage.textContent = message;
+  supportActionMessage.dataset.kind = kind;
+}
+
+function appendSupportDetailField(label, value) {
+  const field = document.createElement("div");
+  field.className = "listing-field";
+  const fieldLabel = document.createElement("span");
+  fieldLabel.className = "report-field-label";
+  fieldLabel.textContent = label;
+  const fieldValue = document.createElement("strong");
+  fieldValue.className = "report-field-value";
+  fieldValue.textContent = value;
+  field.append(fieldLabel, fieldValue);
+  supportDetailMeta.append(field);
+}
+
+function setSupportActionBusy(busy) {
+  supportActionBusy = busy;
+  supportAdminReply.disabled = busy;
+  appealDecisionNote.disabled = busy;
+  sendSupportReplyButton.disabled = busy;
+  resolveSupportTicketButton.disabled = busy;
+  approveAppealButton.disabled = busy;
+  rejectAppealButton.disabled = busy;
+  closeSupportDetailButton.disabled = busy;
+  sendSupportReplyButton.textContent = busy ? "Sending…" : "Send reply";
+  resolveSupportTicketButton.textContent = busy ? "Saving…" : "Resolve ticket";
+}
+
+function renderSupportDetail(ticket) {
+  supportDetailTitle.textContent = ticket.subject || "Support request";
+  supportDetailId.textContent = ticket.id;
+  supportDetailMeta.replaceChildren();
+  appendSupportDetailField("Student UID", ticket.userId || "Not provided");
+  appendSupportDetailField("Type", humanizeReportValue(ticket.type));
+  appendSupportDetailField("Status", humanizeReportValue(ticket.status));
+  appendSupportDetailField("Created", formatReportDate(ticket.createdAt));
+  appendSupportDetailField("Last updated", formatReportDate(ticket.updatedAt));
+  if (ticket.relatedType || ticket.relatedId) {
+    appendSupportDetailField("Related notice", `${humanizeReportValue(ticket.relatedType)} · ${ticket.relatedId || "Not provided"}`);
+  }
+  supportDetailBody.textContent = ticket.body || "Message unavailable.";
+  supportDetailReplies.replaceChildren();
+
+  const replies = Array.isArray(ticket.replies) ? ticket.replies : [];
+  if (replies.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "support-no-replies";
+    empty.textContent = "No replies yet.";
+    supportDetailReplies.append(empty);
+  } else {
+    replies.forEach((reply, index) => supportDetailReplies.append(createSupportReply(reply, index)));
+  }
+
+  const isAppeal = ticket.type === "appeal";
+  const isResolved = ticket.status === "resolved";
+  supportTicketActions.hidden = isAppeal || isResolved;
+  appealActions.hidden = !isAppeal || isResolved;
+  supportAdminReply.value = "";
+  appealDecisionNote.value = "";
+  supportActionMessage.textContent = "";
+
+  if (isAppeal && isResolved) {
+    supportTicketActions.hidden = true;
+    appealActions.hidden = true;
+  } else if (isAppeal) {
+    supportReplyHint.textContent = "";
+  } else if (isResolved) {
+    supportReplyHint.textContent = "This ticket is already resolved.";
+  } else if (replies.length >= 20) {
+    sendSupportReplyButton.disabled = true;
+    supportReplyHint.textContent = "This conversation has reached the 20-reply limit. You can still resolve it and send a final Notice message.";
+  } else {
+    sendSupportReplyButton.disabled = false;
+    supportReplyHint.textContent = "Your reply will be added to the conversation and sent to the student.";
+  }
+}
+
+function openSupportDetail(ticketId) {
+  if (!adminAuthorized || typeof supportDetailDialog.showModal !== "function") return;
+  const ticket = supportCache.find((item) => item.id === ticketId);
+  if (!ticket) {
+    setSupportMessage("This request is no longer in the loaded list. Refresh the inbox.", "error");
+    return;
+  }
+  activeSupportTicketId = ticketId;
+  renderSupportDetail(ticket);
+  supportDetailDialog.showModal();
+}
+
+function closeSupportDetail() {
+  if (supportActionBusy) return;
+  supportDetailDialog.close();
+}
+
+async function submitSupportAction(action, message) {
+  if (supportActionBusy || !activeSupportTicketId) return;
+
+  const admin = auth?.currentUser;
+  if (!adminAuthorized || !admin || !admin.emailVerified || !db) {
+    setSupportActionMessage("Administrator verification is no longer active. Sign in again.", "error");
+    return;
+  }
+
+  const note = message.trim();
+  if (note.length < 5 || note.length > 1000) {
+    setSupportActionMessage("Enter a student-facing message between 5 and 1,000 characters.", "error");
+    return;
+  }
+
+  const initialTicket = supportCache.find((item) => item.id === activeSupportTicketId);
+  if (!initialTicket) {
+    setSupportActionMessage("This request is no longer available. Refresh the inbox.", "error");
+    return;
+  }
+
+  if (action === "reply" && (initialTicket.type === "appeal" || initialTicket.status === "resolved")) {
+    setSupportActionMessage("Replies are not available for this request status.", "error");
+    return;
+  }
+  if (action === "resolve" && (initialTicket.type === "appeal" || initialTicket.status === "resolved")) {
+    setSupportActionMessage("This support ticket cannot be resolved again.", "error");
+    return;
+  }
+  if ((action === "approve_appeal" || action === "reject_appeal") &&
+      (initialTicket.type !== "appeal" || initialTicket.status === "resolved")) {
+    setSupportActionMessage("This appeal is no longer available for a decision.", "error");
+    return;
+  }
+
+  const expectedStatus = initialTicket.status;
+  const ticketId = activeSupportTicketId;
+  const userId = initialTicket.userId;
+  const replyAt = Timestamp.now();
+  const isAppealDecision = action === "approve_appeal" || action === "reject_appeal";
+  const shouldResolve = action === "resolve" || isAppealDecision;
+  const supportAction = action === "reply" ? "reply_support_ticket"
+    : action === "resolve" ? "resolve_support_ticket" : action;
+  const auditReason = action === "reply" ? "Admin replied to support ticket"
+    : action === "resolve" ? "Admin resolved support ticket"
+      : action === "approve_appeal" ? "Admin approved appeal" : "Admin rejected appeal";
+
+  setSupportActionBusy(true);
+  setSupportActionMessage("Saving support update, audit record and student Notice together…", "info");
+
+  try {
+    await admin.getIdToken(true);
+
+    const supportRef = doc(db, "support", ticketId);
+    const auditRef = doc(collection(db, "adminLogs"));
+    const noticeRef = doc(collection(db, "users", userId, "notices"));
+    const profileRef = doc(db, "marketProfiles", userId);
+
+    await runTransaction(db, async (transaction) => {
+      const supportSnapshot = await transaction.get(supportRef);
+      if (!supportSnapshot.exists()) throw new Error("SUPPORT_NOT_FOUND");
+
+      const current = supportSnapshot.data();
+      if (current.userId !== userId) throw new Error("SUPPORT_OWNER_CHANGED");
+      if (current.status !== expectedStatus) throw new Error("SUPPORT_STATUS_CHANGED");
+      if (typeof current.userId !== "string" || !current.userId) throw new Error("SUPPORT_USER_INVALID");
+
+      let profileSnapshot = null;
+      if (shouldResolve) {
+        profileSnapshot = await transaction.get(profileRef);
+        if (!profileSnapshot.exists()) throw new Error("SUPPORT_PROFILE_NOT_FOUND");
+        const openCount = profileSnapshot.data().openSupportTickets;
+        if (!Number.isInteger(openCount) || openCount <= 0) throw new Error("SUPPORT_COUNTER_INVALID");
+      }
+
+      if (isAppealDecision) {
+        if (current.type !== "appeal" || current.status === "resolved") {
+          throw new Error("APPEAL_ALREADY_DECIDED");
+        }
+
+        const noticeTitle = action === "approve_appeal" ? "Appeal approved" : "Appeal rejected";
+        transaction.update(supportRef, {
+          status: "resolved",
+          updatedAt: serverTimestamp(),
+          lastAuditLogId: auditRef.id,
+          lastAdminNoticeId: noticeRef.id
+        });
+
+        transaction.set(auditRef, {
+          adminId: admin.uid,
+          action: supportAction,
+          targetType: "support",
+          targetId: ticketId,
+          reason: auditReason,
+          note,
+          createdAt: serverTimestamp()
+        });
+
+        transaction.set(noticeRef, {
+          type: "appeal_result",
+          title: noticeTitle,
+          body: note,
+          relatedType: "support",
+          relatedId: ticketId,
+          read: false,
+          createdAt: serverTimestamp(),
+          canAppeal: false,
+          appealed: false
+        });
+      } else {
+        if (current.type === "appeal" || current.status === "resolved") {
+          throw new Error("SUPPORT_ALREADY_CLOSED");
+        }
+        const currentReplies = Array.isArray(current.replies) ? current.replies : [];
+        if (currentReplies.length > 20) throw new Error("SUPPORT_REPLY_LIMIT");
+
+        const updatedReplies = [...currentReplies];
+        if (action === "reply") {
+          if (currentReplies.length >= 20) throw new Error("SUPPORT_REPLY_LIMIT");
+          updatedReplies.push({ from: "admin", text: note, at: replyAt });
+        } else if (action === "resolve" && currentReplies.length < 20) {
+          updatedReplies.push({ from: "admin", text: note, at: replyAt });
+        }
+
+        const nextStatus = action === "resolve" ? "resolved" : "replied";
+        const noticeTitle = action === "resolve" ? "Support ticket resolved" : "Support team replied";
+        transaction.update(supportRef, {
+          status: nextStatus,
+          replies: updatedReplies,
+          updatedAt: serverTimestamp(),
+          lastAuditLogId: auditRef.id,
+          lastAdminNoticeId: noticeRef.id
+        });
+
+        transaction.set(auditRef, {
+          adminId: admin.uid,
+          action: supportAction,
+          targetType: "support",
+          targetId: ticketId,
+          reason: auditReason,
+          note,
+          createdAt: serverTimestamp()
+        });
+
+        transaction.set(noticeRef, {
+          type: "support_reply",
+          title: noticeTitle,
+          body: note,
+          relatedType: "support",
+          relatedId: ticketId,
+          read: false,
+          createdAt: serverTimestamp(),
+          canAppeal: false,
+          appealed: false
+        });
+      }
+
+      if (shouldResolve) {
+        const openCount = profileSnapshot.data().openSupportTickets;
+        transaction.update(profileRef, {
+          openSupportTickets: openCount - 1,
+          lastMutation: {
+            kind: "support",
+            operation: "resolve",
+            targetId: ticketId,
+            at: serverTimestamp()
+          },
+          updatedAt: serverTimestamp()
+        });
+      }
+    });
+
+    const updatedTicket = supportCache.find((item) => item.id === ticketId);
+    if (updatedTicket) {
+      if (!isAppealDecision) {
+        const currentReplies = Array.isArray(updatedTicket.replies) ? updatedTicket.replies : [];
+        if (action === "reply" || (action === "resolve" && currentReplies.length < 20)) {
+          updatedTicket.replies = currentReplies.concat([{ from: "admin", text: note, at: replyAt }]);
+        }
+      }
+      updatedTicket.status = shouldResolve ? "resolved" : "replied";
+      updatedTicket.updatedAt = new Date();
+    }
+
+    supportDetailDialog.close();
+    renderSupport();
+    setSupportMessage(
+      action === "reply" ? "Reply sent and saved in the administrator audit log."
+        : action === "resolve" ? "Ticket resolved, student notified and audit record saved."
+          : action === "approve_appeal" ? "Appeal approved and the student has been notified."
+            : "Appeal rejected and the student has been notified.",
+      "success"
+    );
+  } catch (error) {
+    console.error("Support action failed:", error);
+    let message = "The support action failed. No partial changes were committed. Refresh the request and try again.";
+    if (error?.code === "permission-denied") {
+      message = "Published Firestore Rules rejected the support update, audit record, Notice, or support counter transaction. No partial changes were committed.";
+    } else if (error?.message === "SUPPORT_NOT_FOUND") {
+      message = "This support request no longer exists. Refresh the inbox.";
+    } else if (error?.message === "SUPPORT_STATUS_CHANGED") {
+      message = "Another administrator updated this request first. Refresh the inbox before acting.";
+    } else if (error?.message === "SUPPORT_PROFILE_NOT_FOUND" || error?.message === "SUPPORT_COUNTER_INVALID") {
+      message = "The student's marketplace support counter is missing or inconsistent. No resolution was committed; escalate before changing production data.";
+    } else if (error?.message === "SUPPORT_REPLY_LIMIT") {
+      message = "This conversation has reached the 20-reply limit.";
+    } else if (error?.message === "APPEAL_ALREADY_DECIDED" || error?.message === "SUPPORT_ALREADY_CLOSED") {
+      message = "This request has already been closed. Refresh the inbox to see its current status.";
+    }
+    setSupportActionMessage(message, "error");
+  } finally {
+    setSupportActionBusy(false);
+    if (supportDetailDialog.open) {
+      const current = supportCache.find((item) => item.id === activeSupportTicketId);
+      if (current) renderSupportDetail(current);
     }
   }
 }
