@@ -136,7 +136,7 @@
 ## W8 Admin Web access foundation — 8 December 2026
 
 - Started separately on branch `feature/u2u-market-admin-web`, based on the verified Market wiring branch.
-- Added `admin-web/` with a responsive sign-in page, Firebase Email/Password login, email-verification requirement, forced ID-token refresh and a self-get check of `admins/{uid}`.
+- Added `admin-web/` with a responsive sign-in page, Firebase Email/Password login, email-verification requirement, forced ID-token refresh and a self-get check of `admins/{uid}`. The user registered the existing Firebase Web app and supplied its SDK client configuration; the values are now loaded from `admin-web/firebase-config.public.js`.
 - The current Rules contract authorizes `admins/{uid}` only when the signed-in UID matches the document ID; list/create/update/delete remain denied. The web app does not create or grant admin access.
 - Added a dashboard shell listing the planned W8 modules. These modules are clearly marked as not connected yet; this first step performs no student-data reads and no Firestore writes.
 - Firebase Web app config is local-only (`admin-web/firebase-config.js`, git-ignored); an example template and setup guide are included. The project owner must register a Web app in the existing Firebase project and create the trusted `admins/{uid}` document in Firebase Console.
