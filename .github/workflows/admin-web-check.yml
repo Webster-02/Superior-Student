@@ -31,8 +31,9 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Check JavaScript syntax
+      - name: Check JavaScript syntax and Admin Web contract
         run: |
+          set -euxo pipefail
           node --check admin-web/app.js
           node --check admin-web/firebase-config.example.js
           node --check admin-web/firebase-config.public.js
