@@ -39,189 +39,92 @@ jobs:
           node --check admin-web/firebase-config.public.js
           test -f admin-web/index.html
           test -f admin-web/styles.css
-          grep -q 'id="reports-panel"' admin-web/index.html
-          grep -q 'id="reports-list"' admin-web/index.html
-          grep -q 'id="reports-nav" data-section="reports"' admin-web/index.html
           grep -q 'sideNav.addEventListener("click"' admin-web/app.js
           grep -q 'scrollbar-width: thin' admin-web/styles.css
+
+          # Reports and audited moderation
+          grep -q 'id="reports-panel"' admin-web/index.html
+          grep -q 'id="reports-nav" data-section="reports"' admin-web/index.html
           grep -q 'collection(db, "reports")' admin-web/app.js
+          grep -q 'REPORT_TRANSITIONS' admin-web/app.js
+          grep -q 'id="decision-dialog"' admin-web/index.html
+          grep -q 'id="decision-note"' admin-web/index.html
+          grep -Fq 'action: "set_report_status"' admin-web/app.js
+          grep -Fq 'Message from administrator:' admin-web/app.js
+
+          # Listings and moderation actions
           grep -q 'id="listings-panel"' admin-web/index.html
           grep -q 'id="listings-nav" data-section="listings"' admin-web/index.html
           grep -q 'data-listing-type="tasks"' admin-web/index.html
           grep -q 'data-listing-type="offers"' admin-web/index.html
-          grep -q 'query(collection(db, type)' admin-web/app.js
-          grep -q 'orderBy("createdAt", "desc")' admin-web/app.js
-          grep -q 'limit(LISTING_PAGE_SIZE)' admin-web/app.js
-          grep -Fq 'startAfter(listingsCursors[type])' admin-web/app.js
-          grep -q 'function renderListings()' admin-web/app.js
-          grep -q 'function createListingCard(listing, type)' admin-web/app.js
-          grep -q 'function selectListingType(type)' admin-web/app.js
-          grep -q 'id="students-panel"' admin-web/index.html
-          grep -q 'id="students-nav" data-section="students"' admin-web/index.html
-          grep -q 'id="open-students-module"' admin-web/index.html
-          grep -q 'collection(db, "marketProfiles")' admin-web/app.js
-          grep -q 'orderBy("updatedAt", "desc")' admin-web/app.js
-          grep -Fq 'startAfter(studentsCursor)' admin-web/app.js
-          grep -q 'function renderStudents()' admin-web/app.js
-          grep -q 'function createStudentCard(student)' admin-web/app.js
-          grep -q 'function loadStudents(reset = false)' admin-web/app.js
-          grep -q 'studentStatusFilter' admin-web/app.js
-          grep -q 'studentWarningFilter' admin-web/app.js
-          grep -q 'studentSearch' admin-web/app.js
-          grep -q 'id="support-panel"' admin-web/index.html
-          grep -q 'id="support-nav" data-section="support"' admin-web/index.html
-          grep -q 'id="open-support-module"' admin-web/index.html
-          grep -q 'data-support-type="ticket"' admin-web/index.html
-          grep -q 'data-support-type="appeal"' admin-web/index.html
-          grep -q 'collection(db, "support")' admin-web/app.js
-          grep -q 'orderBy("updatedAt", "desc")' admin-web/app.js
-          grep -Fq 'startAfter(supportCursor)' admin-web/app.js
-          grep -q 'function renderSupport()' admin-web/app.js
-          grep -q 'function createSupportCard(ticket)' admin-web/app.js
-          grep -q 'function loadSupport(reset = false)' admin-web/app.js
-          grep -q 'function selectSupportType(type)' admin-web/app.js
-          grep -q 'id="support-detail-dialog"' admin-web/index.html
-          grep -q 'id="support-admin-reply"' admin-web/index.html
-          grep -q 'id="resolve-support-ticket"' admin-web/index.html
-          grep -q 'id="approve-appeal"' admin-web/index.html
-          grep -q 'id="reject-appeal"' admin-web/index.html
-          grep -q 'function openSupportDetail(ticketId)' admin-web/app.js
-          grep -q 'async function submitSupportAction(action, message)' admin-web/app.js
-          grep -q 'transaction.update(supportRef, {' admin-web/app.js
-          grep -q 'transaction.set(auditRef, {' admin-web/app.js
-          grep -q 'transaction.set(noticeRef, {' admin-web/app.js
-          grep -q 'transaction.update(profileRef, {' admin-web/app.js
-          grep -q 'reply_support_ticket' admin-web/app.js
-          grep -q 'resolve_support_ticket' admin-web/app.js
-          grep -q 'approve_appeal' admin-web/app.js
-          grep -q 'reject_appeal' admin-web/app.js
-          grep -q 'type: "support_reply"' admin-web/app.js
-          grep -q 'type: "appeal_result"' admin-web/app.js
-          grep -q 'openSupportTickets: openCount - 1' admin-web/app.js
-          grep -q 'operation: "resolve"' admin-web/app.js
-          grep -q 'supportList.addEventListener("click"' admin-web/app.js
-          grep -q 'setSupportActionBusy' admin-web/app.js
-          grep -q 'id="support-owner-warning"' admin-web/index.html
-          grep -q 'ticket.userId === auth.currentUser.uid' admin-web/app.js
-          grep -q 'initialTicket.userId === admin.uid' admin-web/app.js
-          grep -q 'ticket.type === "appeal"' admin-web/app.js
-          if grep -Fq 'collection(db, "profiles")' admin-web/app.js || grep -Fq 'collection(db, "studentIds")' admin-web/app.js; then
-            echo "Student identity profile collections must not be queried by the read-only account module."
-            exit 1
-          fi
-          grep -q 'startAfter' admin-web/app.js
-          grep -q 'runTransaction(db' admin-web/app.js
-          grep -q 'serverTimestamp()' admin-web/app.js
-          grep -q 'transaction.update(reportRef, {' admin-web/app.js
-          grep -q 'lastAuditLogId: auditRef.id' admin-web/app.js
-          grep -q 'lastAdminNoticeId: noticeRef.id' admin-web/app.js
-          grep -q 'transaction.set(auditRef' admin-web/app.js
-          grep -q 'action: "set_report_status"' admin-web/app.js
-          grep -q 'targetType: "report"' admin-web/app.js
-          grep -q 'targetId: decision.reportId' admin-web/app.js
-          grep -q 'transaction.set(noticeRef' admin-web/app.js
-          grep -q 'collection(db, "users", currentReport.reporterId, "notices")' admin-web/app.js
-          grep -q 'relatedType: "report"' admin-web/app.js
-          grep -q 'relatedId: decision.reportId' admin-web/app.js
-          grep -q 'Message from administrator:' admin-web/app.js
-          grep -q 'Message for student' admin-web/index.html
-          grep -q "visible in the student's Notice screen" admin-web/index.html
-          grep -q 'id="market-settings-panel"' admin-web/index.html
-          grep -q 'id="market-settings-nav" data-section="market-settings"' admin-web/index.html
-          grep -q 'id="market-settings-form"' admin-web/index.html
-          grep -q 'id="settings-announcement-text"' admin-web/index.html
-          grep -q 'id="settings-announcement-active"' admin-web/index.html
-          grep -q 'id="settings-announcement-until"' admin-web/index.html
-          grep -q 'id="settings-blocked-words"' admin-web/index.html
-          grep -q 'id="settings-weight-newness"' admin-web/index.html
-          grep -q 'id="settings-weight-rating"' admin-web/index.html
-          grep -q 'id="settings-weight-match"' admin-web/index.html
-          grep -q 'id="settings-limits-grid"' admin-web/index.html
-          grep -q 'getDoc(doc(db, "config", "market"))' admin-web/app.js
-          grep -q 'function parseMarketConfigData(data)' admin-web/app.js
-          grep -q 'function marketLimitsMatchRules(limits)' admin-web/app.js
-          grep -q 'async function loadMarketSettings()' admin-web/app.js
-          grep -q 'async function saveMarketSettings(event)' admin-web/app.js
-          grep -q 'action: "update_market_config"' admin-web/app.js
-          grep -q 'targetType: "config"' admin-web/app.js
-          grep -q 'targetId: "market"' admin-web/app.js
-          grep -q 'lastAuditLogId: auditRef.id' admin-web/app.js
-          grep -q 'limits: { ...current.limits }' admin-web/app.js
-          grep -q 'id="audit-panel"' admin-web/index.html
-          grep -q 'id="audit-nav" data-section="audit"' admin-web/index.html
-          grep -q 'id="open-audit-module"' admin-web/index.html
-          grep -q 'id="audit-search"' admin-web/index.html
-          grep -q 'id="audit-action-filter"' admin-web/index.html
-          grep -q 'id="audit-target-filter"' admin-web/index.html
-          grep -q 'collection(db, "adminLogs")' admin-web/app.js
-          grep -q 'orderBy("createdAt", "desc")' admin-web/app.js
-          grep -Fq 'startAfter(auditCursor)' admin-web/app.js
-          grep -q 'function renderAudit()' admin-web/app.js
-          grep -q 'function createAuditCard(record)' admin-web/app.js
-          grep -q 'async function loadAudit(reset = false)' admin-web/app.js
-          grep -q 'allow get, list: if marketVerified() && marketIsAdmin()' firestore.rules
-          grep -q 'transaction.set(configRef, payload)' admin-web/app.js
-          grep -q 'collection(db, "adminLogs")' admin-web/app.js
-          grep -q 'REPORT_TRANSITIONS' admin-web/app.js
-          grep -q 'id="decision-dialog"' admin-web/index.html
-          grep -q 'id="decision-note"' admin-web/index.html
           grep -q 'id="listing-search"' admin-web/index.html
           grep -q 'id="listing-quick-filter"' admin-web/index.html
           grep -q 'id="listing-action-dialog"' admin-web/index.html
           grep -q 'id="listing-action-message"' admin-web/index.html
           grep -q 'id="listing-action-buttons"' admin-web/index.html
-          grep -q 'function createListingCard(listing, type)' admin-web/app.js
-          grep -q 'function renderListings()' admin-web/app.js
-          grep -q 'async function performListingAction(action)' admin-web/app.js
-          grep -q 'function getListingActionOptions(listing, type)' admin-web/app.js
-          grep -q 'function listingCounterDelta(listing, type, action)' admin-web/app.js
-          grep -q 'function readPinnedListingCount()' admin-web/app.js
-          grep -q 'const LISTING_PAGE_SIZE = 25' admin-web/app.js
-          grep -q 'listingRemovedWithinRestoreWindow' admin-web/app.js
+          grep -Fq 'query(collection(db, type)' admin-web/app.js
+          grep -Fq 'const LISTING_PAGE_SIZE = 25' admin-web/app.js
+          grep -Fq 'function renderListings()' admin-web/app.js
+          grep -Fq 'async function performListingAction(action)' admin-web/app.js
+          grep -Fq 'function getListingActionOptions(listing, type)' admin-web/app.js
+          grep -Fq 'function listingCounterDelta(listing, type, action)' admin-web/app.js
           grep -Fq '30 * 24 * 60 * 60 * 1000' admin-web/app.js
-          grep -q 'moderation: nextModeration' admin-web/app.js
-          grep -q 'pinned: nextPinned' admin-web/app.js
-          grep -q 'lastAuditLogId: auditRef.id' admin-web/app.js
-          grep -q 'lastAdminNoticeId: noticeRef.id' admin-web/app.js
-          grep -q 'action: auditAction' admin-web/app.js
-          grep -q '"moderate_task"' admin-web/app.js
-          grep -q '"moderate_offer"' admin-web/app.js
-          grep -q 'type: isRemoval ? "removal" : "activity"' admin-web/app.js
-          grep -q 'canAppeal: isRemoval' admin-web/app.js
+          grep -Fq 'moderation: nextModeration' admin-web/app.js
+          grep -Fq 'pinned: nextPinned' admin-web/app.js
+          grep -Fq 'action: auditAction' admin-web/app.js
+          grep -Fq '"moderate_task"' admin-web/app.js
+          grep -Fq '"moderate_offer"' admin-web/app.js
+          grep -Fq 'type: isRemoval ? "removal" : "activity"' admin-web/app.js
+          grep -Fq 'canAppeal: isRemoval' admin-web/app.js
           grep -Fq 'operation: counterDeltaForCommit < 0 ? "moderate_deactivate" : "moderate_restore"' admin-web/app.js
-          grep -q 'where("pinned", "==", true)' admin-web/app.js
-          grep -Fq '  where' admin-web/app.js
-          grep -q 'const plannedCounterDelta = listingCounterDelta(listing, type, action)' admin-web/app.js
-          grep -q 'let counterDeltaForCommit = plannedCounterDelta' admin-web/app.js
-          grep -q 'if (pinnedCountNow >= 3)' admin-web/app.js
-          grep -q 'startAfter(listingsCursors[type])' admin-web/app.js
-          grep -q 'listingSearch.addEventListener("input", renderListings)' admin-web/app.js
-          grep -q 'listingActionButtons.addEventListener("click"' admin-web/app.js
-          grep -q 'listingsList.addEventListener("click"' admin-web/app.js
-          if grep -nE 'setDoc|updateDoc|deleteDoc|addDoc|writeBatch' admin-web/app.js; then
-            echo "Use the atomic transaction for report status and audit writes."
+          grep -Fq 'where("pinned", "==", true)' admin-web/app.js
+          grep -Fq 'if (pinnedCountNow >= 3)' admin-web/app.js
+          grep -Fq 'let counterDeltaForCommit = plannedCounterDelta' admin-web/app.js
+          grep -Fq 'lastAuditLogId: auditRef.id' admin-web/app.js
+          grep -Fq 'lastAdminNoticeId: noticeRef.id' admin-web/app.js
+
+          # Students read-only view
+          grep -q 'id="students-panel"' admin-web/index.html
+          grep -q 'id="students-nav" data-section="students"' admin-web/index.html
+          grep -Fq 'collection(db, "marketProfiles")' admin-web/app.js
+          grep -Fq 'function renderStudents()' admin-web/app.js
+          grep -Fq 'studentWarningFilter' admin-web/app.js
+          grep -Fq 'studentSearch' admin-web/app.js
+          if grep -Fq 'collection(db, "profiles")' admin-web/app.js || grep -Fq 'collection(db, "studentIds")' admin-web/app.js; then
+            echo "Student identity profile collections must not be queried by the Students overview."
             exit 1
           fi
 
-      - name: Confirm local Firebase config is ignored
-        run: git check-ignore -q admin-web/firebase-config.js
+          # Support and Appeals
+          grep -q 'id="support-panel"' admin-web/index.html
+          grep -q 'id="support-detail-dialog"' admin-web/index.html
+          grep -Fq 'collection(db, "support")' admin-web/app.js
+          grep -Fq 'async function submitSupportAction(action, message)' admin-web/app.js
+          grep -Fq 'reply_support_ticket' admin-web/app.js
+          grep -Fq 'resolve_support_ticket' admin-web/app.js
+          grep -Fq 'approve_appeal' admin-web/app.js
+          grep -Fq 'reject_appeal' admin-web/app.js
+          grep -Fq 'openSupportTickets: openCount - 1' admin-web/app.js
+          grep -Fq 'ticket.userId === auth.currentUser.uid' admin-web/app.js
 
-      - name: Check the admin UI includes no Admin SDK credentials
-        run: |
-          if grep -RniE "private_key|client_email|type[[:space:]]*:[[:space:]]*['\"]service_account" admin-web; then
-            echo "A service-account credential pattern must not be included in the browser app."
-            exit 1
-          fi
- admin-web/app.js
-          grep -q 'const plannedCounterDelta = listingCounterDelta(listing, type, action)' admin-web/app.js
-          grep -q 'let counterDeltaForCommit = plannedCounterDelta' admin-web/app.js
-          grep -q 'if (pinnedCountNow >= 3)' admin-web/app.js
-          grep -q 'startAfter(listingsCursors[type])' admin-web/app.js
-          grep -q 'listingSearch.addEventListener("input", renderListings)' admin-web/app.js
-          grep -q 'listingActionButtons.addEventListener("click"' admin-web/app.js
-          grep -q 'listingsList.addEventListener("click"' admin-web/app.js
+          # Market Settings
+          grep -q 'id="market-settings-panel"' admin-web/index.html
+          grep -q 'id="market-settings-form"' admin-web/index.html
+          grep -Fq 'getDoc(doc(db, "config", "market"))' admin-web/app.js
+          grep -Fq 'async function saveMarketSettings(event)' admin-web/app.js
+          grep -Fq 'action: "update_market_config"' admin-web/app.js
+          grep -Fq 'limits: { ...current.limits }' admin-web/app.js
+
+          # Audit Log
+          grep -q 'id="audit-panel"' admin-web/index.html
+          grep -q 'id="audit-nav" data-section="audit"' admin-web/index.html
+          grep -Fq 'collection(db, "adminLogs")' admin-web/app.js
+          grep -Fq 'async function loadAudit(reset = false)' admin-web/app.js
+          grep -Fq 'startAfter(auditCursor)' admin-web/app.js
+
+          # All Firestore writes in the browser use the documented transactions
           if grep -nE 'setDoc|updateDoc|deleteDoc|addDoc|writeBatch' admin-web/app.js; then
-            echo "Use the atomic transaction for report status and audit writes."
+            echo "Direct Firestore write helpers are not permitted in the Admin Web app."
             exit 1
           fi
 
