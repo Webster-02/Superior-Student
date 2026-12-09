@@ -209,3 +209,5 @@
 - This increment is read-only: no warnings, suspensions, bans, restores, counters, listing changes, audit writes, Rules updates or index updates.
 - Added responsive styling and CI checks for the Students view, `marketProfiles` query, sort order, pagination, filters and exclusion of identity-profile collection queries.
 - Automated checks and Pages deployment pending final verification; the owner must then test the new Students screen with the verified admin login.
+- Final Students verification: Admin Web static CI passed (run 48274787825) and the GitHub Pages build/deploy completed successfully (run 48274773908). The latest PR validation for the documentation-only follow-up is also running; the same Admin Web source revision has already passed static CI.
+- Ready for owner browser testing: sign in, open Students, verify the account list, test status and warning filters, UID search, refresh, and Load older accounts. This verifies live data access; automated checks do not substitute for the account's live Firestore result.
