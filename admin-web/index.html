@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=listings-readonly-1" />
+    <link rel="stylesheet" href="./styles.css?v=students-readonly-1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=listings-readonly-1"></script>
+    <script type="module" src="./app.js?v=students-readonly-1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -80,7 +80,7 @@
             <button class="nav-link nav-button active" type="button" id="overview-nav" data-section="overview" aria-controls="overview-content"><span class="nav-icon">⌂</span>Overview</button>
             <button class="nav-link nav-button" type="button" id="reports-nav" data-section="reports" aria-controls="reports-panel"><span class="nav-icon">⚑</span>Reports</button>
             <button class="nav-link nav-button" type="button" id="listings-nav" data-section="listings" aria-controls="listings-panel"><span class="nav-icon">▤</span>Listings</button>
-            <span class="nav-link nav-disabled"><span class="nav-icon">♙</span>Students <small>Next</small></span>
+            <button class="nav-link nav-button" type="button" id="students-nav" data-section="students" aria-controls="students-panel"><span class="nav-icon">♙</span>Students</button>
             <span class="nav-link nav-disabled"><span class="nav-icon">✉</span>Support & appeals <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">⚙</span>Market settings <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">≡</span>Audit log <small>Next</small></span>
@@ -119,7 +119,7 @@
           <section class="section-heading">
             <div>
               <h2>Management modules</h2>
-              <p>Reports and read-only Listings are available. Other administration modules will be added in separate tested steps.</p>
+              <p>Reports, read-only Listings and read-only Student Accounts are available. Other administration modules will be added in separate tested steps.</p>
             </div>
           </section>
 
@@ -134,11 +134,11 @@
               <div><h3>Tasks & offers</h3><p>Browse student listings and review their current status.</p></div>
               <span class="module-status">Open module →</span>
             </button>
-            <article class="module-card">
+            <button class="module-card module-card-button" id="open-students-module" type="button">
               <div class="module-icon icon-violet">♙</div>
-              <div><h3>Student accounts</h3><p>Review account status, warnings and suspensions.</p></div>
-              <span class="module-status">Next module</span>
-            </article>
+              <div><h3>Student accounts</h3><p>Review marketplace account status, warnings and suspensions.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
             <article class="module-card">
               <div class="module-icon icon-amber">✉</div>
               <div><h3>Support & appeals</h3><p>Respond to tickets and record appeal decisions.</p></div>
@@ -158,7 +158,7 @@
 
           <section class="safety-panel">
             <strong>Security boundary</strong>
-            <p>Reports supports audited decisions, and Listings provides a read-only view of tasks and offers. Other administration areas are not connected yet.</p>
+            <p>Reports supports audited decisions. Listings and Students provide read-only marketplace administration views. Support & appeals, Market settings and Audit log remain placeholders.</p>
           </section>
           </div>
 
@@ -264,6 +264,64 @@
             <section class="safety-panel reports-safety-panel">
               <strong>Read-only security boundary</strong>
               <p>This module reads only the tasks and offers collections after admin verification. It does not open student profiles, expose email addresses, change listing status, manage pins, or write to Firestore.</p>
+            </section>
+          </section>
+
+          <section id="students-panel" class="students-panel" hidden aria-labelledby="students-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">ACCOUNT WORKSPACE</p>
+                <h1 id="students-title">Students</h1>
+              </div>
+              <button id="students-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Marketplace accounts</h2>
+                <p>Review market account status, warning count, suspension expiry and marketplace activity counters.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <section class="reports-toolbar students-toolbar" aria-label="Student account filters and refresh">
+              <div class="report-filter">
+                <label for="student-search">Search by account UID</label>
+                <input id="student-search" type="search" placeholder="Enter Firebase UID" autocomplete="off" />
+              </div>
+              <div class="report-filter">
+                <label for="student-status-filter">Account status</label>
+                <select id="student-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
+                  <option value="banned">Banned</option>
+                </select>
+              </div>
+              <div class="report-filter">
+                <label for="student-warning-filter">Warnings</label>
+                <select id="student-warning-filter">
+                  <option value="all">All accounts</option>
+                  <option value="with">With warnings</option>
+                  <option value="none">No warnings</option>
+                </select>
+              </div>
+              <button id="refresh-students" class="primary-button report-refresh-button" type="button">
+                <span>Refresh accounts</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="students-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="students-message" class="reports-message" role="status" aria-live="polite">Open this module to load marketplace accounts.</p>
+            <div id="students-list" class="reports-list students-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-students" class="secondary-button load-older-button" type="button" hidden>Load older accounts</button>
+              <span>Accounts are loaded newest-updated first, 50 at a time. Filters apply to the records already loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Read-only security boundary</strong>
+              <p>This view reads only marketProfiles after administrator verification. It does not fetch student names, email addresses, academic IDs, personal profiles, private settings or block lists. No warnings, suspensions, bans or account counters can be changed here.</p>
             </section>
           </section>
 
