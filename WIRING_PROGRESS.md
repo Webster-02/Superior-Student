@@ -272,3 +272,14 @@
 - Final Market Settings verification: Admin Web static CI passed (run 48288438108; also confirmed on code/docs run 48288406985), and GitHub Pages build/deploy succeeded (run 48288393033).
 - The deployed form has not been used to write production configuration by this implementation. The next live check is to sign in as the verified admin, open Market settings, and confirm the existing announcement, blocked words, ranking weights and locked limits load from config/market. Do not save a test change unless it is an intentional live configuration change.
 - The config/market document must exist and match the expected schema; missing/invalid data intentionally blocks saving rather than applying fallback defaults. Actual live read/save success remains to be confirmed by the owner.
+## W8 Audit Log module — read-only administrator history — 9 December 2026
+
+- Added a working Audit log sidebar item and Audit history overview card.
+- The uploaded production Rules export and branch Rules both confirm `adminLogs` allows `get,list` only when the user is verified and passes `marketIsAdmin()`. Update and delete are denied.
+- The page reads the top-level `adminLogs` collection ordered by `createdAt` descending, 50 documents per page, with document-cursor pagination.
+- Cards show audit document ID, administrator UID, action, target type, target ID, reason, note and creation timestamp.
+- Added local search across loaded records and local Action / Target type filters. Filters do not add Firestore query constraints or require new composite indexes.
+- Audit notes are rendered as literal text; there is no HTML interpretation. Records are expandable to review the admin note.
+- The module is read-only: it has no create/update/delete methods and does not modify the target records described by each audit entry.
+- No Firestore Rules, indexes, Android code, login/session, chat, Nearby, Market data, or existing audit records were changed.
+- Added Admin Web CI checks for the audit panel, controls, `adminLogs` collection query, descending createdAt order, cursor pagination, and the admin-only Rules permission. Final static CI and Pages deployment pending verification.
