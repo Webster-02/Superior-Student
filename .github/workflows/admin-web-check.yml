@@ -190,7 +190,29 @@ jobs:
           grep -q 'canAppeal: isRemoval' admin-web/app.js
           grep -Fq 'operation: counterDeltaForCommit < 0 ? "moderate_deactivate" : "moderate_restore"' admin-web/app.js
           grep -q 'where("pinned", "==", true)' admin-web/app.js
-          grep -q 'where,' admin-web/app.js
+          grep -q '^  where
+          grep -q 'const plannedCounterDelta = listingCounterDelta(listing, type, action)' admin-web/app.js
+          grep -q 'let counterDeltaForCommit = plannedCounterDelta' admin-web/app.js
+          grep -q 'if (pinnedCountNow >= 3)' admin-web/app.js
+          grep -q 'startAfter(listingsCursors[type])' admin-web/app.js
+          grep -q 'listingSearch.addEventListener("input", renderListings)' admin-web/app.js
+          grep -q 'listingActionButtons.addEventListener("click"' admin-web/app.js
+          grep -q 'listingsList.addEventListener("click"' admin-web/app.js
+          if grep -nE 'setDoc|updateDoc|deleteDoc|addDoc|writeBatch' admin-web/app.js; then
+            echo "Use the atomic transaction for report status and audit writes."
+            exit 1
+          fi
+
+      - name: Confirm local Firebase config is ignored
+        run: git check-ignore -q admin-web/firebase-config.js
+
+      - name: Check the admin UI includes no Admin SDK credentials
+        run: |
+          if grep -RniE "private_key|client_email|type[[:space:]]*:[[:space:]]*['\"]service_account" admin-web; then
+            echo "A service-account credential pattern must not be included in the browser app."
+            exit 1
+          fi
+ admin-web/app.js
           grep -q 'const plannedCounterDelta = listingCounterDelta(listing, type, action)' admin-web/app.js
           grep -q 'let counterDeltaForCommit = plannedCounterDelta' admin-web/app.js
           grep -q 'if (pinnedCountNow >= 3)' admin-web/app.js
