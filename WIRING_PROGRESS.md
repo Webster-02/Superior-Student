@@ -257,3 +257,15 @@
 - Final own-admin ticket guard verification: Admin Web static CI passed (run 48286553429); GitHub Pages deployment succeeded (run 48286553399).
 - The guard is now live: a ticket whose userId matches the signed-in admin UID remains viewable but has its admin mutation panels hidden. The action handler independently rejects that case before opening a transaction.
 - Test the admin workflow using a support ticket created from a different student account. On the student device, open Market → Contact support → Your support requests, then tap the ticket to read the transcript. The student inbox fetches on screen open; leave and reopen Contact support to fetch a new admin reply.
+## W8 Market Settings module — audited configuration — 9 December 2026
+
+- Added a working Market settings navigation item and dashboard card.
+- The page reads the current `config/market` document only after the existing verified-email and `admins/{uid}` authorization check.
+- Editable fields match the published production Rules and app `MarketConfig` model: announcement (`text`, `active`, nullable `until` timestamp), `blockedWords` (maximum 300 strings) and `rankWeights` (`newness`, `rating`, `match`, non-negative numeric values totaling exactly 100).
+- Ranking controls currently use whole-number percentage inputs from 0–100 and require the three values to sum to exactly 100.
+- The five Marketplace limits are displayed read-only because the uploaded production Rules hard-code them: openTasks=3, proposalsPerDay=10, proposalsPerTask=15, activeOffers=5, reportsToHide=3. No UI control can change these values.
+- Every save re-reads `config/market` in a transaction, checks the `lastAuditLogId` pointer for stale edits, updates the exact allowed top-level fields plus a new audit pointer, and creates an `adminLogs` record with action `update_market_config`, targetType `config`, targetId `market`, reason, note and server timestamp.
+- The full current `limits` map is copied into the saved config to preserve unknown nested fields. No default config is auto-created if the document is missing/invalid.
+- Config update and audit record are in one transaction; any Rules rejection prevents partial success.
+- No Firestore Rules, Firestore indexes, Android source, student data, login/session logic, chat, Nearby, listing records or support records were changed by this UI implementation. A save will intentionally change only the live config/market settings and create one adminLogs record.
+- Added responsive styles, documentation and static CI checks for schema reads, allowed fields, fixed limits, audit transaction and stale-edit detection. Final static CI and Pages deployment pending verification.
