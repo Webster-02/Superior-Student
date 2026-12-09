@@ -1018,7 +1018,7 @@ function getListingActionOptions(listing, type) {
     });
   }
   if (canApplyListingAction(listing, type, "remove")) {
-    actions.push({ action: "remove", label: "Remove listing (soft)", tone: "danger" });
+    actions.push({ action: "remove", label: "Delete listing (soft)", tone: "danger" });
   }
   if (canApplyListingAction(listing, type, "pin")) {
     actions.push({ action: "pin", label: "Pin listing", tone: "secondary" });
