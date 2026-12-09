@@ -277,7 +277,7 @@ function openDecisionDialog(reportId, nextStatus) {
 
   decisionTitle.textContent = transition.label;
   decisionSummary.textContent =
-    `Change ${humanizeReportValue(report.targetType)} report ${report.id} from ${humanizeReportValue(report.status)} to ${humanizeReportValue(nextStatus)}? Your note will be saved in the administrator audit log.`;
+    `Change ${humanizeReportValue(report.targetType)} report ${report.id} from ${humanizeReportValue(report.status)} to ${humanizeReportValue(nextStatus)}? Your message will be shown to the reporting student and saved in the administrator audit log.`;
   decisionNote.value = "";
   decisionMessage.textContent = "";
   decisionMessage.dataset.kind = "info";
@@ -531,7 +531,7 @@ async function submitReportDecision(event) {
     if (cachedReport) cachedReport.status = decision.nextStatus;
     renderReports();
     decisionDialog.close();
-    setReportsMessage("Decision saved and administrator audit record created.", "success");
+    setReportsMessage("Decision saved, audit record created, and message sent to the reporting student.", "success");
   } catch (error) {
     console.error("Report moderation decision failed:", error);
     let message = "The decision could not be saved. No partial change was committed. Refresh reports and try again.";
