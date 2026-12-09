@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=reporter-message-1" />
+    <link rel="stylesheet" href="./styles.css?v=listings-readonly-1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=reporter-message-1"></script>
+    <script type="module" src="./app.js?v=listings-readonly-1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -79,7 +79,7 @@
           <nav class="side-nav" aria-label="Admin workspace">
             <button class="nav-link nav-button active" type="button" id="overview-nav" data-section="overview" aria-controls="overview-content"><span class="nav-icon">⌂</span>Overview</button>
             <button class="nav-link nav-button" type="button" id="reports-nav" data-section="reports" aria-controls="reports-panel"><span class="nav-icon">⚑</span>Reports</button>
-            <span class="nav-link nav-disabled"><span class="nav-icon">▤</span>Listings <small>Next</small></span>
+            <button class="nav-link nav-button" type="button" id="listings-nav" data-section="listings" aria-controls="listings-panel"><span class="nav-icon">▤</span>Listings</button>
             <span class="nav-link nav-disabled"><span class="nav-icon">♙</span>Students <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">✉</span>Support & appeals <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">⚙</span>Market settings <small>Next</small></span>
@@ -129,11 +129,11 @@
               <div><h3>Reports & moderation</h3><p>Review student reports and record decisions.</p></div>
               <span class="module-status">Open module →</span>
             </button>
-            <article class="module-card">
+            <button class="module-card module-card-button" id="open-listings-module" type="button">
               <div class="module-icon icon-blue">▤</div>
-              <div><h3>Tasks & offers</h3><p>Review listings, moderate content and manage pins.</p></div>
-              <span class="module-status">Next module</span>
-            </article>
+              <div><h3>Tasks & offers</h3><p>Browse student listings and review their current status.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
             <article class="module-card">
               <div class="module-icon icon-violet">♙</div>
               <div><h3>Student accounts</h3><p>Review account status, warnings and suspensions.</p></div>
@@ -206,6 +206,64 @@
             <section class="safety-panel reports-safety-panel">
               <strong>Moderation and audit boundary</strong>
               <p>Only report status can be changed. Each decision and its admin note are written together with an audit record in one atomic Firestore transaction. Original report content and target records are not changed.</p>
+            </section>
+          </section>
+
+          <section id="listings-panel" class="listings-panel" hidden aria-labelledby="listings-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">MARKET WORKSPACE</p>
+                <h1 id="listings-title">Listings</h1>
+              </div>
+              <button id="listings-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Tasks & offers</h2>
+                <p>Browse the latest student listings, including items that are under review, hidden or removed.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <div class="listing-tabs" role="tablist" aria-label="Listing type">
+              <button class="listing-tab active" type="button" role="tab" aria-selected="true" data-listing-type="tasks">Tasks</button>
+              <button class="listing-tab" type="button" role="tab" aria-selected="false" data-listing-type="offers">Offers</button>
+            </div>
+
+            <section class="reports-toolbar listings-toolbar" aria-label="Listing filters and refresh">
+              <div class="report-filter">
+                <label for="listing-status-filter">Listing status</label>
+                <select id="listing-status-filter">
+                  <option value="all">All statuses</option>
+                </select>
+              </div>
+              <div class="report-filter">
+                <label for="listing-moderation-filter">Moderation status</label>
+                <select id="listing-moderation-filter">
+                  <option value="all">All moderation states</option>
+                  <option value="ok">OK</option>
+                  <option value="under_review">Under review</option>
+                  <option value="hidden">Hidden</option>
+                  <option value="removed">Removed</option>
+                </select>
+              </div>
+              <button id="refresh-listings" class="primary-button report-refresh-button" type="button">
+                <span>Refresh listings</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="listings-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="listings-message" class="reports-message" role="status" aria-live="polite">Open this module to load tasks.</p>
+            <div id="listings-list" class="reports-list listings-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-listings" class="secondary-button load-older-button" type="button" hidden>Load older listings</button>
+              <span>Listings are loaded newest first, 50 at a time. Filters apply to records already loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Read-only security boundary</strong>
+              <p>This module reads only the tasks and offers collections after admin verification. It does not open student profiles, expose email addresses, change listing status, manage pins, or write to Firestore.</p>
             </section>
           </section>
 
