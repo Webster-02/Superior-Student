@@ -152,3 +152,14 @@
 - No Firestore Rules, Firestore indexes, student Android code, production data, or existing login logic were changed. No moderation action or audit log write was introduced.
 - Updated admin-web/README.md with the new read-only scope and the GitHub Pages deployment URL. The existing Pages workflow will publish changes from the Admin Web branch.
 - **Device/browser validation still required:** sign in as the verified admin, open Reports, confirm records load, switch status filters, refresh, and load older reports. A genuine empty collection should display the empty state; a permission-denied response must be investigated against the live Rules before any security changes are considered.
+## W8 Reports moderation decisions — second increment — 9 December 2026
+
+- Added a guarded moderation decision workflow for existing Market reports.
+- Allowed UI transitions are deliberately narrow: open → under_review; under_review → action_taken or dismissed. Terminal statuses have no further action button in this UI.
+- Every decision requires a 5–600 character administrator note and an explicit confirmation dialog.
+- The client refreshes the signed-in administrator ID token, then runs one Firestore transaction. The transaction re-reads the report and compares its current status with the status shown to the administrator, rejecting stale decisions.
+- The transaction updates only the report status field and creates one immutable adminLogs record with adminId, action, targetType, targetId, reason, note, and server timestamp. The report document ID is included in the note because its deterministic ID can exceed adminLogs.targetId's 150-character limit.
+- If either the report update or audit record is rejected by Firestore Rules, the transaction fails as a whole. The UI reports failure and does not change its cached status.
+- The implementation follows the existing source Rules contract: verified admins may update only report.status to an approved value; verified admins may create adminLogs documents with the fixed schema; audit logs cannot be updated or deleted.
+- No Firestore Rules, Firestore indexes, production data, Android code, login/session behavior, chat, Nearby, support records, tasks, offers, or student profiles were changed.
+- Static CI checks now verify the decision dialog, approved transition map, transaction, server timestamp, report status-only update, and adminLogs creation. Browser/device verification of a real decision against the deployed Firebase Rules remains required before treating live moderation as confirmed.
