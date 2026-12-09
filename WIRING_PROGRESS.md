@@ -174,3 +174,12 @@
 - Updated static CI checks and README documentation for the deployed production contract. The report moderation UI still does not update target task/offer/profile records.
 - The uploaded Firestore index screenshot shows enabled adminLogs composite indexes for action + createdAt and targetId + createdAt. These are not needed to perform the transaction's direct document writes; no index change is requested for this fix.
 - No Firestore Rules or indexes were changed or deployed, and no production data was modified. Next verification is Admin Web CI/deployment, followed by a real existing-report test. The source branch emulator's older status-only Rules are not identical to the uploaded production export, so passing its tests alone does not prove the live Rules test.
+## Show admin's moderation message in the reporter Notice — 9 December 2026
+
+- The owner tested report moderation successfully and confirmed the reporter Notice showed the status and created time but omitted the admin's typed message.
+- Root cause: the Admin Web transaction wrote the admin note only to `adminLogs.note`; the reporter-facing `users/{reporterId}/notices/{noticeId}.body` contained only a generic status sentence.
+- Updated the reporter Notice body to include both the new status and `Message from administrator: <entered note>`. The report's creation timestamp remains `createdAt: serverTimestamp()`, which the student's Notice screen already displays.
+- Updated the moderation dialog to label the field `Message for student` and warn admins that it appears in the student's Notice screen as well as the audit log. Internal-only information must not be entered there.
+- Admin note max length remains 600 characters; the production notice Rules allow `body` up to 1,000 characters, so the status sentence plus note fit within the existing limit.
+- No Android code, Firestore Rules, indexes, login, existing chat/Nearby logic, or production data changed.
+- Added CI checks for the reporter-visible message and updated documentation. Pending final static-check and GitHub Pages deployment confirmation.
