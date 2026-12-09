@@ -43,18 +43,27 @@ Open `http://localhost:4173`. Use an existing verified Firebase Authentication a
 
 The browser needs internet access to load the pinned Firebase Web SDK modules. The registered Web app configuration is loaded automatically. If Firebase Authentication returns `auth/unauthorized-domain`, add `localhost` under Authentication → Settings → Authorized domains, then retry the local preview.
 
-## Reports & moderation — first increment
+## Reports & moderation — read and moderation increments
 
-The Reports page is connected as a **read-only** admin view:
+The Reports page:
 
-- It loads documents from the top-level `reports` collection after the existing verified-email and `admins/{uid}` checks pass.
-- It orders reports by `createdAt` descending and loads 50 documents per page. **Load older reports** fetches the next page.
-- Status filtering is performed locally across the reports already loaded, so this first page does not require a new composite index.
-- It displays only the report document ID, target type and ID, reporter UID, reason, status, and creation time. It does not read target documents or fetch reporter email addresses.
-- It does not change report status, create audit records, update tasks/offers/profiles, or write anything to Firestore.
-- The existing Firestore Rules and indexes are not changed by this increment.
+- Loads documents from the top-level `reports` collection after the existing verified-email and `admins/{uid}` checks pass.
+- Orders reports by `createdAt` descending and loads 50 documents per page. **Load older reports** fetches the next page.
+- Applies status filtering locally across reports already loaded, so the list does not require a new composite index.
+- Displays the report document ID, target type and ID, reporter UID, reason, status, and creation time. It does not fetch reporter email addresses or open target records.
 
-Other dashboard modules remain placeholders. Moderation decisions and audit logging are intentionally deferred to a separate, tested increment.
+The moderation decision increment adds a limited, audited status workflow:
+
+- `open` reports can move to `under_review`.
+- `under_review` reports can move to `action_taken` or `dismissed`.
+- `action_taken` and `dismissed` are terminal in this UI. No reopen control is provided.
+- Every decision requires a 5–600 character admin note.
+- A Firestore transaction re-reads the report, verifies its status has not changed since the admin opened the decision dialog, updates only the report `status` field, and creates the corresponding `adminLogs` record together.
+- The audit record uses the existing fields: `adminId`, `action`, `targetType`, `targetId`, `reason`, `note`, and `createdAt`. The report document ID is included in the note because report IDs can be longer than the audit log's targetId limit.
+- If Rules reject either write, the transaction fails as a whole; the UI does not report a partial success.
+- The page does not modify task, offer, student-profile or Market configuration documents.
+
+No Firestore Rules, indexes, Android source, or production data are changed by this increment. The deployed project's existing Rules must include the verified-admin report status update and adminLogs create permissions for decisions to succeed.
 
 ## Deployment
 
