@@ -91,18 +91,23 @@ The Students workspace:
 - Does not create warnings, suspend or ban accounts, restore accounts, change counters, or write audit records. This first Students increment is strictly read-only.
 - Uses `updatedAt` ordering and client-side filters only; no new composite index is required by this query.
 
-## Support & Appeals — read-only inbox
+## Support & Appeals — detailed view and audited actions
 
 The Support & Appeals workspace:
 
-- Reads the top-level `support` collection only after the existing verified-email and `admins/{uid}` allowlist checks pass. The uploaded production Rules allow verified admins to get/list support records through `marketIsAdmin()`.
-- Normal support tickets and appeals share this collection. Appeals are documents whose `type` is `appeal`; the page does not assume a separate appeals collection.
-- Loads the 50 most recently updated records first, ordered by `updatedAt` descending, with document-cursor pagination for older requests.
-- Provides All requests, Support tickets and Appeals tabs plus a local status filter (`open`, `replied`, `resolved`) over the records already loaded.
-- Displays request ID, subject, request type, student UID, status, message body, optional related notice reference, created/updated times and the conversation replies (`from`, `text`, `at`).
-- Does not query student identity profiles, email addresses, academic IDs, private settings or other collections.
-- Does not send a reply, resolve a ticket, approve/reject an appeal, update a notice, write an audit log or change support counters. This first Support & Appeals increment is strictly read-only.
-- Uses only an `updatedAt` ordering and page limit; no new composite index is introduced by this query.
+- Reads the top-level `support` collection after the existing verified-email and `admins/{uid}` allowlist checks pass. The uploaded production Rules allow verified admins to get/list support records through `marketIsAdmin()`.
+- Normal support tickets and appeals share this collection. Appeals are documents whose `type` is `appeal`.
+- Loads the 50 most recently updated records first, ordered by `updatedAt` descending, with document-cursor pagination.
+- Provides All requests, Support tickets and Appeals tabs plus a local status filter (`open`, `replied`, `resolved`).
+- Cards provide an **Open ticket** / **Review appeal** action. The detail view shows the full student message, UID, related notice, timestamps and complete reply history.
+- Normal support tickets can be replied to or resolved. Replies append an `admin` message to the conversation and send a student Notice. Resolution also decrements the student's `marketProfiles.openSupportTickets` counter.
+- Appeals can be approved or rejected. Both decisions resolve the appeal and send the corresponding `Appeal approved` / `Appeal rejected` Notice.
+- Each action uses one Firestore transaction that re-reads the support record and checks its status has not changed. It updates the support record, creates the matching immutable `adminLogs` entry and student Notice; resolve/appeal decisions also update the marketplace support counter in the same transaction.
+- Audit actions follow the published Rules contract: `reply_support_ticket`, `resolve_support_ticket`, `approve_appeal`, and `reject_appeal`, with `targetType: support` and the support document ID as `targetId`.
+- Messages entered for replies, resolutions and appeal decisions are student-visible and also stored in the audit log. The UI warns admins before sending.
+- The 20-reply Firestore limit is enforced in the UI; if a ticket already has 20 replies, the admin can still resolve it with a final Notice message.
+- Does not query student identity profiles, email addresses, academic IDs, private settings or other unrelated collections.
+- Uses an `updatedAt` ordering and page limit for the inbox; no new composite index is introduced by this query.
 
 ## Deployment
 
