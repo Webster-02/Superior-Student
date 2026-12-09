@@ -375,7 +375,6 @@ function setSupportMessage(message, kind = "info") {
 function setMarketSettingsMessage(message, kind = "info") {
   marketSettingsMessage.textContent = message;
   marketSettingsMessage.dataset.kind = kind;
-  marketSettingsMessage.dataset.kind = kind;
   marketSettingsMessage.hidden = !message;
 }
 
@@ -1772,20 +1771,11 @@ async function saveMarketSettings(event) {
     return;
   }
 
-  const wordsRaw = settingsBlockedWords.value
-    .split(/\r?\n/)
-    .map((word) => word.trim())
-    .filter(Boolean);
   const words = currentBlockedWords();
   if (words.length > 300) {
     setMarketSettingsMessage("Blocked words can contain at most 300 unique non-empty entries.", "error");
     return;
   }
-  if (words.some((word) => word.length > 100)) {
-    setMarketSettingsMessage("Each blocked word or phrase must be 100 characters or fewer.", "error");
-    return;
-  }
-
   const rankWeights = currentRankWeights();
   if (![rankWeights.newness, rankWeights.rating, rankWeights.match].every(
     (value) => Number.isInteger(value) && value >= 0 && value <= 100
