@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=support-owner-guard-1" />
+    <link rel="stylesheet" href="./styles.css?v=market-settings-v1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=support-owner-guard-1"></script>
+    <script type="module" src="./app.js?v=market-settings-v1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -82,7 +82,7 @@
             <button class="nav-link nav-button" type="button" id="listings-nav" data-section="listings" aria-controls="listings-panel"><span class="nav-icon">▤</span>Listings</button>
             <button class="nav-link nav-button" type="button" id="students-nav" data-section="students" aria-controls="students-panel"><span class="nav-icon">♙</span>Students</button>
             <button class="nav-link nav-button" type="button" id="support-nav" data-section="support" aria-controls="support-panel"><span class="nav-icon">✉</span>Support & appeals</button>
-            <span class="nav-link nav-disabled"><span class="nav-icon">⚙</span>Market settings <small>Next</small></span>
+            <button class="nav-link nav-button" type="button" id="market-settings-nav" data-section="market-settings" aria-controls="market-settings-panel"><span class="nav-icon">⚙</span>Market settings</button>
             <span class="nav-link nav-disabled"><span class="nav-icon">≡</span>Audit log <small>Next</small></span>
           </nav>
           <div class="sidebar-bottom">
@@ -119,7 +119,7 @@
           <section class="section-heading">
             <div>
               <h2>Management modules</h2>
-              <p>Reports, Listings, Students and read-only Support & Appeals are available. Other administration modules will be added in separate tested steps.</p>
+              <p>Reports, Listings, Students, Support & Appeals and Market Settings are available. Audit log remains the next module.</p>
             </div>
           </section>
 
@@ -144,11 +144,11 @@
               <div><h3>Support & appeals</h3><p>Review student support tickets and submitted appeals.</p></div>
               <span class="module-status">Open module →</span>
             </button>
-            <article class="module-card">
+            <button class="module-card module-card-button" id="open-market-settings-module" type="button">
               <div class="module-icon icon-green">⚙</div>
               <div><h3>Market settings</h3><p>Manage announcements, blocked words and ranking weights.</p></div>
-              <span class="module-status">Next module</span>
-            </article>
+              <span class="module-status">Open module →</span>
+            </button>
             <article class="module-card">
               <div class="module-icon icon-slate">≡</div>
               <div><h3>Audit history</h3><p>Review immutable records of administrator actions.</p></div>
@@ -158,7 +158,7 @@
 
           <section class="safety-panel">
             <strong>Security boundary</strong>
-            <p>Reports supports audited decisions. Listings, Students and Support & Appeals provide read-only administration views. Market settings and Audit log remain placeholders.</p>
+            <p>Reports and Support & Appeals support audited actions. Listings and Students provide read-only administration views. Market settings updates are audited; Audit log remains a placeholder.</p>
           </section>
           </div>
 
@@ -322,6 +322,114 @@
             <section class="safety-panel reports-safety-panel">
               <strong>Read-only security boundary</strong>
               <p>This view reads only marketProfiles after administrator verification. It does not fetch student names, email addresses, academic IDs, personal profiles, private settings or block lists. No warnings, suspensions, bans or account counters can be changed here.</p>
+            </section>
+          </section>
+
+          <section id="market-settings-panel" class="market-settings-panel" hidden aria-labelledby="market-settings-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">MARKET CONFIGURATION</p>
+                <h1 id="market-settings-title">Market settings</h1>
+              </div>
+              <button id="market-settings-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Marketplace configuration</h2>
+                <p>Changes are saved with an immutable administrator audit record.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Admin only</span>
+            </section>
+
+            <p id="market-settings-message" class="reports-message" role="status" aria-live="polite">Load the current Market configuration to begin.</p>
+
+            <form id="market-settings-form" class="market-settings-form">
+              <section class="settings-card">
+                <div class="settings-card-heading">
+                  <div>
+                    <h2>Market announcement</h2>
+                    <p>Display a notice to students in the Market.</p>
+                  </div>
+                  <label class="settings-toggle" for="settings-announcement-active">
+                    <input id="settings-announcement-active" type="checkbox" />
+                    <span>Active</span>
+                  </label>
+                </div>
+                <label class="settings-label" for="settings-announcement-text">Announcement text <span>Up to 500 characters</span></label>
+                <textarea id="settings-announcement-text" maxlength="500" rows="4" placeholder="Write an announcement for Market students…"></textarea>
+                <div class="settings-inline-row">
+                  <label class="settings-label" for="settings-announcement-until">Display until <span>Optional</span></label>
+                  <input id="settings-announcement-until" type="datetime-local" />
+                </div>
+                <p class="settings-helper">When no expiry is selected, the active announcement remains until it is switched off or replaced.</p>
+              </section>
+
+              <section class="settings-card">
+                <div class="settings-card-heading">
+                  <div>
+                    <h2>Blocked words</h2>
+                    <p>Words and phrases blocked by the Market content filter.</p>
+                  </div>
+                  <span id="settings-blocked-count" class="settings-count">0 / 300</span>
+                </div>
+                <label class="settings-label" for="settings-blocked-words">One word or phrase per line</label>
+                <textarea id="settings-blocked-words" maxlength="12000" rows="8" placeholder="Add one blocked word or phrase per line…"></textarea>
+                <p class="settings-helper">Blank lines are ignored. Duplicate entries are removed when saved. Maximum 300 entries.</p>
+              </section>
+
+              <section class="settings-card">
+                <div class="settings-card-heading">
+                  <div>
+                    <h2>Ranking weights</h2>
+                    <p>Control how Market listings are ranked.</p>
+                  </div>
+                  <span id="settings-weight-total" class="settings-count">Total: 0%</span>
+                </div>
+                <div class="settings-weights-grid">
+                  <div class="settings-weight">
+                    <label class="settings-label" for="settings-weight-newness">Newness</label>
+                    <div class="settings-number-wrap"><input id="settings-weight-newness" type="number" min="0" max="100" step="1" required /><span>%</span></div>
+                  </div>
+                  <div class="settings-weight">
+                    <label class="settings-label" for="settings-weight-rating">Rating</label>
+                    <div class="settings-number-wrap"><input id="settings-weight-rating" type="number" min="0" max="100" step="1" required /><span>%</span></div>
+                  </div>
+                  <div class="settings-weight">
+                    <label class="settings-label" for="settings-weight-match">Match</label>
+                    <div class="settings-number-wrap"><input id="settings-weight-match" type="number" min="0" max="100" step="1" required /><span>%</span></div>
+                  </div>
+                </div>
+                <p class="settings-helper">All three values must be whole percentages and add up to exactly 100%.</p>
+              </section>
+
+              <section class="settings-card settings-limits-card">
+                <div class="settings-card-heading">
+                  <div>
+                    <h2>Marketplace limits</h2>
+                    <p>These limits are fixed by the published Firestore security rules and cannot be edited here.</p>
+                  </div>
+                  <span class="settings-lock-label">Locked by Rules</span>
+                </div>
+                <div id="settings-limits-grid" class="settings-limits-grid">
+                  <div class="settings-limit"><span>Open tasks per student</span><strong>3</strong></div>
+                  <div class="settings-limit"><span>Proposals per day</span><strong>10</strong></div>
+                  <div class="settings-limit"><span>Proposals per task</span><strong>15</strong></div>
+                  <div class="settings-limit"><span>Active offers per student</span><strong>5</strong></div>
+                  <div class="settings-limit"><span>Reports before hide</span><strong>3</strong></div>
+                </div>
+              </section>
+
+              <div class="settings-save-row">
+                <button id="refresh-market-settings" class="secondary-button" type="button">Reload current values</button>
+                <button id="save-market-settings" class="primary-button" type="submit" disabled>Save settings & audit</button>
+              </div>
+              <p class="settings-helper">Saving creates one config update and one adminLogs record in the same Firestore transaction. Firestore Rules remain the final authority.</p>
+            </form>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Configuration safety boundary</strong>
+              <p>This page edits only the announcement, blocked words and ranking weights. The five security-enforced marketplace limits remain unchanged. Unknown existing fields inside the limits map are preserved.</p>
             </section>
           </section>
 
