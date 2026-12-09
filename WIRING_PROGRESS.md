@@ -185,3 +185,14 @@
 - Added CI checks for the reporter-visible message and updated documentation. Pending final static-check and GitHub Pages deployment confirmation.
 - Final verification: Admin Web static checks passed after correcting the shell quoting check. GitHub Pages deployment of the reporter-visible message version succeeded (deployment run 48269412404). The deployed `app.js` body now contains the administrator-entered note.
 - The existing Notice screenshot was generated before this update; Firestore does not retroactively rewrite that previously created notice. The next moderation action creates a new notice containing the admin message.
+## W8 Listings module — read-only tasks and offers — 9 December 2026
+
+- Added a working Listings navigation item and Tasks & Offers overview card on the Admin Web dashboard.
+- The module uses the existing verified-email and `admins/{uid}` access gate, then reads the top-level `tasks` and `offers` collections with `orderBy(createdAt, desc)` and `limit(50)`, using document-cursor pagination.
+- Status and moderation filters are client-side over the loaded page; the module does not add compound filters or require a new composite index.
+- Listing cards show title, document ID, owner display name, category, budget/price, listing status, moderation state, pin state, report count, created date, expiry date, and description.
+- The Rules export provided by the owner was inspected: task and offer `get/list` allow verified/signed-in admins through the `marketIsAdmin()` branch. The new queries are not constrained to public moderation/status values, so administrators can review hidden/under-review/removed records as well.
+- No student profiles, student email addresses, proposal subcollections, Market conversations, reporter data, or unrelated user records are queried.
+- This increment is read-only: no task or offer updates, no moderation or pin actions, no counter changes, no audit-log writes, and no Firestore Rules or indexes changed.
+- Added responsive layout, status/moderation filters, task/offer tabs, refresh, pagination, and static CI checks.
+- Automated Admin Web checks and GitHub Pages deployment are pending final workflow confirmation. Live Firebase data loading still requires the owner to test the Listings page with the verified admin account.
