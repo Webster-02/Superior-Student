@@ -147,6 +147,19 @@ jobs:
           grep -q 'targetId: "market"' admin-web/app.js
           grep -q 'lastAuditLogId: auditRef.id' admin-web/app.js
           grep -q 'limits: { ...current.limits }' admin-web/app.js
+          grep -q 'id="audit-panel"' admin-web/index.html
+          grep -q 'id="audit-nav" data-section="audit"' admin-web/index.html
+          grep -q 'id="open-audit-module"' admin-web/index.html
+          grep -q 'id="audit-search"' admin-web/index.html
+          grep -q 'id="audit-action-filter"' admin-web/index.html
+          grep -q 'id="audit-target-filter"' admin-web/index.html
+          grep -q 'collection(db, "adminLogs")' admin-web/app.js
+          grep -q 'orderBy("createdAt", "desc")' admin-web/app.js
+          grep -Fq 'startAfter(auditCursor)' admin-web/app.js
+          grep -q 'function renderAudit()' admin-web/app.js
+          grep -q 'function createAuditCard(record)' admin-web/app.js
+          grep -q 'async function loadAudit(reset = false)' admin-web/app.js
+          grep -q 'allow get, list: if marketVerified() && marketIsAdmin()' firestore.rules
           grep -q 'transaction.set(configRef, payload)' admin-web/app.js
           grep -q 'collection(db, "adminLogs")' admin-web/app.js
           grep -q 'REPORT_TRANSITIONS' admin-web/app.js
