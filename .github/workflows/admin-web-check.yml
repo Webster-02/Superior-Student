@@ -56,6 +56,22 @@ jobs:
           grep -q 'function renderListings()' admin-web/app.js
           grep -q 'function createListingCard(listing, type)' admin-web/app.js
           grep -q 'function selectListingType(type)' admin-web/app.js
+          grep -q 'id="students-panel"' admin-web/index.html
+          grep -q 'id="students-nav" data-section="students"' admin-web/index.html
+          grep -q 'id="open-students-module"' admin-web/index.html
+          grep -q 'collection(db, "marketProfiles")' admin-web/app.js
+          grep -q 'orderBy("updatedAt", "desc")' admin-web/app.js
+          grep -Fq 'startAfter(studentsCursor)' admin-web/app.js
+          grep -q 'function renderStudents()' admin-web/app.js
+          grep -q 'function createStudentCard(student)' admin-web/app.js
+          grep -q 'function loadStudents(reset = false)' admin-web/app.js
+          grep -q 'studentStatusFilter' admin-web/app.js
+          grep -q 'studentWarningFilter' admin-web/app.js
+          grep -q 'studentSearch' admin-web/app.js
+          if grep -Fq 'collection(db, "profiles")' admin-web/app.js || grep -Fq 'collection(db, "studentIds")' admin-web/app.js; then
+            echo "Student identity profile collections must not be queried by the read-only account module."
+            exit 1
+          fi
           grep -q 'startAfter' admin-web/app.js
           grep -q 'runTransaction(db' admin-web/app.js
           grep -q 'serverTimestamp()' admin-web/app.js
