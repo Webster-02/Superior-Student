@@ -34,6 +34,7 @@ const reportsPanel = document.querySelector("#reports-panel");
 const listingsPanel = document.querySelector("#listings-panel");
 const studentsPanel = document.querySelector("#students-panel");
 const supportPanel = document.querySelector("#support-panel");
+const marketSettingsPanel = document.querySelector("#market-settings-panel");
 const setupNotice = document.querySelector("#setup-notice");
 const loginForm = document.querySelector("#login-form");
 const loginButton = document.querySelector("#login-button");
@@ -46,15 +47,18 @@ const reportsNav = document.querySelector("#reports-nav");
 const listingsNav = document.querySelector("#listings-nav");
 const studentsNav = document.querySelector("#students-nav");
 const supportNav = document.querySelector("#support-nav");
+const marketSettingsNav = document.querySelector("#market-settings-nav");
 const sideNav = document.querySelector(".side-nav");
 const openReportsModule = document.querySelector("#open-reports-module");
 const openListingsModule = document.querySelector("#open-listings-module");
 const openStudentsModule = document.querySelector("#open-students-module");
 const openSupportModule = document.querySelector("#open-support-module");
+const openMarketSettingsModule = document.querySelector("#open-market-settings-module");
 const backToOverview = document.querySelector("#back-to-overview");
 const listingsBackToOverview = document.querySelector("#listings-back-to-overview");
 const studentsBackToOverview = document.querySelector("#students-back-to-overview");
 const supportBackToOverview = document.querySelector("#support-back-to-overview");
+const marketSettingsBackToOverview = document.querySelector("#market-settings-back-to-overview");
 const reportStatusFilter = document.querySelector("#report-status-filter");
 const refreshReportsButton = document.querySelector("#refresh-reports");
 const loadOlderReportsButton = document.querySelector("#load-older-reports");
@@ -110,6 +114,20 @@ const appealDecisionNote = document.querySelector("#appeal-decision-note");
 const approveAppealButton = document.querySelector("#approve-appeal");
 const rejectAppealButton = document.querySelector("#reject-appeal");
 const supportActionMessage = document.querySelector("#support-action-message");
+const marketSettingsForm = document.querySelector("#market-settings-form");
+const settingsAnnouncementText = document.querySelector("#settings-announcement-text");
+const settingsAnnouncementActive = document.querySelector("#settings-announcement-active");
+const settingsAnnouncementUntil = document.querySelector("#settings-announcement-until");
+const settingsBlockedWords = document.querySelector("#settings-blocked-words");
+const settingsBlockedCount = document.querySelector("#settings-blocked-count");
+const settingsWeightNewness = document.querySelector("#settings-weight-newness");
+const settingsWeightRating = document.querySelector("#settings-weight-rating");
+const settingsWeightMatch = document.querySelector("#settings-weight-match");
+const settingsWeightTotal = document.querySelector("#settings-weight-total");
+const settingsLimitsGrid = document.querySelector("#settings-limits-grid");
+const marketSettingsMessage = document.querySelector("#market-settings-message");
+const refreshMarketSettingsButton = document.querySelector("#refresh-market-settings");
+const saveMarketSettingsButton = document.querySelector("#save-market-settings");
 
 const REPORT_PAGE_SIZE = 50;
 const LISTING_PAGE_SIZE = 50;
@@ -162,6 +180,12 @@ let supportCache = [];
 let supportCursor = null;
 let supportLoaded = false;
 let supportHaveMore = false;
+let marketSettingsLoaded = false;
+let marketSettingsLoading = false;
+let marketSettingsSaving = false;
+let marketSettingsLoadRequest = 0;
+let marketSettingsBaseAuditLogId = null;
+let marketSettingsOriginal = null;
 let activeSupportTicketId = null;
 let supportActionBusy = false;
 let pendingDecision = null;
@@ -178,16 +202,19 @@ function showDashboardSection(section) {
   const showListings = section === "listings";
   const showStudents = section === "students";
   const showSupport = section === "support";
-  overviewContent.hidden = showReports || showListings || showStudents || showSupport;
+  const showMarketSettings = section === "market-settings";
+  overviewContent.hidden = showReports || showListings || showStudents || showSupport || showMarketSettings;
   reportsPanel.hidden = !showReports;
   listingsPanel.hidden = !showListings;
   studentsPanel.hidden = !showStudents;
   supportPanel.hidden = !showSupport;
-  overviewNav.classList.toggle("active", !showReports && !showListings && !showStudents && !showSupport);
+  marketSettingsPanel.hidden = !showMarketSettings;
+  overviewNav.classList.toggle("active", !showReports && !showListings && !showStudents && !showSupport && !showMarketSettings);
   reportsNav.classList.toggle("active", showReports);
   listingsNav.classList.toggle("active", showListings);
   studentsNav.classList.toggle("active", showStudents);
   supportNav.classList.toggle("active", showSupport);
+  marketSettingsNav.classList.toggle("active", showMarketSettings);
 
   if (showReports && !reportsLoaded && !reportsLoading) {
     void loadReports(true);
@@ -200,6 +227,9 @@ function showDashboardSection(section) {
   }
   if (showSupport && !supportLoaded && !supportLoading) {
     void loadSupport(true);
+  }
+  if (showMarketSettings && !marketSettingsLoaded && !marketSettingsLoading) {
+    void loadMarketSettings();
   }
 }
 
@@ -260,6 +290,7 @@ async function verifyAdminAccess(user) {
   resetListingsState();
   resetStudentsState();
   resetSupportState();
+  resetMarketSettingsState();
   adminEmail.textContent = user.email || "Verified administrator";
   adminUid.textContent = `UID: ${user.uid}`;
   showView("dashboard");
@@ -289,6 +320,9 @@ function startAuthObserver() {
       resetSupportState();
       supportList.replaceChildren();
       supportCount.textContent = "Not loaded yet";
+      resetMarketSettingsState();
+      marketSettingsMessage.textContent = "Sign in as an administrator to load Market settings.";
+      saveMarketSettingsButton.disabled = true;
       showView("login");
       setLoginBusy(false);
       return;
@@ -336,6 +370,40 @@ function setSupportMessage(message, kind = "info") {
   supportMessage.textContent = message;
   supportMessage.dataset.kind = kind;
   supportMessage.hidden = !message;
+}
+
+function setMarketSettingsMessage(message, kind = "info") {
+  marketSettingsMessage.textContent = message;
+  marketSettingsMessage.dataset.kind = kind;
+  marketSettingsMessage.dataset.kind = kind;
+  marketSettingsMessage.hidden = !message;
+}
+
+function resetMarketSettingsState() {
+  marketSettingsLoaded = false;
+  marketSettingsSaving = false;
+  marketSettingsBaseAuditLogId = null;
+  marketSettingsOriginal = null;
+  marketSettingsLoadRequest += 1;
+  settingsAnnouncementText.value = "";
+  settingsAnnouncementActive.checked = false;
+  settingsAnnouncementUntil.value = "";
+  settingsBlockedWords.value = "";
+  settingsWeightNewness.value = "";
+  settingsWeightRating.value = "";
+  settingsWeightMatch.value = "";
+  settingsBlockedCount.textContent = "0 / 300";
+  settingsWeightTotal.textContent = "Total: 0%";
+  saveMarketSettingsButton.disabled = true;
+  refreshMarketSettingsButton.disabled = false;
+}
+
+function marketLimitsMatchRules(limits) {
+  return Number.isInteger(limits?.openTasks) && limits.openTasks === 3 &&
+    Number.isInteger(limits?.proposalsPerDay) && limits.proposalsPerDay === 10 &&
+    Number.isInteger(limits?.proposalsPerTask) && limits.proposalsPerTask === 15 &&
+    Number.isInteger(limits?.activeOffers) && limits.activeOffers === 5 &&
+    Number.isInteger(limits?.reportsToHide) && limits.reportsToHide === 3;
 }
 
 function resetSupportState() {
@@ -1511,6 +1579,307 @@ function selectSupportType(type) {
   renderSupport();
 }
 
+function formatTimestampForDateTimeInput(value) {
+  if (!value) return "";
+  const date = typeof value.toDate === "function" ? value.toDate() : value instanceof Date ? value : null;
+  if (!date || Number.isNaN(date.getTime())) return "";
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
+function parseMarketConfigData(data) {
+  if (!data || typeof data !== "object") throw new Error("MARKET_CONFIG_INVALID");
+  const announcement = data.announcement;
+  const rankWeights = data.rankWeights;
+  const limits = data.limits;
+  if (!announcement || typeof announcement.text !== "string" ||
+      announcement.text.length > 500 || typeof announcement.active !== "boolean" ||
+      !(announcement.until === null || (announcement.until && typeof announcement.until.toDate === "function"))) {
+    throw new Error("MARKET_ANNOUNCEMENT_INVALID");
+  }
+  if (!Array.isArray(data.blockedWords) || data.blockedWords.length > 300 ||
+      data.blockedWords.some((word) => typeof word !== "string")) {
+    throw new Error("MARKET_BLOCKED_WORDS_INVALID");
+  }
+  const weights = [rankWeights?.newness, rankWeights?.rating, rankWeights?.match];
+  if (weights.some((weight) => typeof weight !== "number" || !Number.isFinite(weight) || weight < 0) ||
+      Math.round(weights.reduce((sum, weight) => sum + weight, 0) * 1000) / 1000 !== 100) {
+    throw new Error("MARKET_RANK_WEIGHTS_INVALID");
+  }
+  if (!marketLimitsMatchRules(limits)) throw new Error("MARKET_LIMITS_INVALID");
+  if (data.lastAuditLogId !== undefined &&
+      (typeof data.lastAuditLogId !== "string" || !data.lastAuditLogId.trim() || data.lastAuditLogId.length > 150)) {
+    throw new Error("MARKET_AUDIT_POINTER_INVALID");
+  }
+  return {
+    announcement: {
+      text: announcement.text,
+      active: announcement.active,
+      until: announcement.until
+    },
+    blockedWords: [...data.blockedWords],
+    rankWeights: {
+      newness: rankWeights.newness,
+      rating: rankWeights.rating,
+      match: rankWeights.match
+    },
+    limits: { ...limits },
+    lastAuditLogId: data.lastAuditLogId ?? null
+  };
+}
+
+function fillMarketSettingsForm(config) {
+  settingsAnnouncementText.value = config.announcement.text;
+  settingsAnnouncementActive.checked = config.announcement.active;
+  settingsAnnouncementUntil.value = formatTimestampForDateTimeInput(config.announcement.until);
+  settingsBlockedWords.value = config.blockedWords.join("\n");
+  settingsWeightNewness.value = String(config.rankWeights.newness);
+  settingsWeightRating.value = String(config.rankWeights.rating);
+  settingsWeightMatch.value = String(config.rankWeights.match);
+  marketSettingsBaseAuditLogId = config.lastAuditLogId;
+  marketSettingsOriginal = config;
+  updateMarketSettingsFormState();
+  renderMarketLimits(config.limits);
+}
+
+function renderMarketLimits(limits) {
+  const labels = [
+    ["openTasks", "Open tasks per student"],
+    ["proposalsPerDay", "Proposals per day"],
+    ["proposalsPerTask", "Proposals per task"],
+    ["activeOffers", "Active offers per student"],
+    ["reportsToHide", "Reports before listing hide"]
+  ];
+  settingsLimitsGrid.replaceChildren();
+  labels.forEach(([key, label]) => {
+    const item = document.createElement("div");
+    item.className = "settings-limit";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const value = document.createElement("strong");
+    value.textContent = String(limits[key]);
+    item.append(name, value);
+    settingsLimitsGrid.append(item);
+  });
+}
+
+function currentBlockedWords() {
+  const entries = settingsBlockedWords.value
+    .split(/\r?\n/)
+    .map((word) => word.trim())
+    .filter(Boolean);
+  const seen = new Set();
+  return entries.filter((word) => {
+    const key = word.toLocaleLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function currentRankWeights() {
+  return {
+    newness: Number(settingsWeightNewness.value),
+    rating: Number(settingsWeightRating.value),
+    match: Number(settingsWeightMatch.value)
+  };
+}
+
+function updateMarketSettingsFormState() {
+  const words = currentBlockedWords();
+  settingsBlockedCount.textContent = `${words.length} / 300`;
+  const weights = currentRankWeights();
+  const allValid = [weights.newness, weights.rating, weights.match].every(
+    (value) => Number.isInteger(value) && value >= 0 && value <= 100
+  );
+  const total = allValid ? weights.newness + weights.rating + weights.match : NaN;
+  settingsWeightTotal.textContent = Number.isFinite(total) ? `Total: ${total}%` : "Total: Invalid";
+  settingsWeightTotal.dataset.valid = String(total === 100);
+  const valid = marketSettingsLoaded &&
+    settingsAnnouncementText.value.length <= 500 &&
+    words.length <= 300 &&
+    allValid && total === 100 &&
+    (!settingsAnnouncementUntil.value || !Number.isNaN(new Date(settingsAnnouncementUntil.value).getTime()));
+  saveMarketSettingsButton.disabled = !valid || marketSettingsSaving;
+}
+
+async function loadMarketSettings() {
+  if (!adminAuthorized || !auth?.currentUser || !db || marketSettingsLoading) return;
+
+  marketSettingsLoading = true;
+  const requestId = ++marketSettingsLoadRequest;
+  refreshMarketSettingsButton.disabled = true;
+  saveMarketSettingsButton.disabled = true;
+  setMarketSettingsMessage("Loading the published Market configuration…", "info");
+
+  try {
+    const snapshot = await getDoc(doc(db, "config", "market"));
+    if (requestId !== marketSettingsLoadRequest || !adminAuthorized) return;
+    if (!snapshot.exists()) throw new Error("MARKET_CONFIG_MISSING");
+    const config = parseMarketConfigData(snapshot.data());
+    fillMarketSettingsForm(config);
+    marketSettingsLoaded = true;
+    updateMarketSettingsFormState();
+    setMarketSettingsMessage("Current Market settings loaded. No changes have been saved yet.", "success");
+  } catch (error) {
+    console.error("Market settings read failed:", error);
+    let message = "Market settings could not be loaded. Refresh and try again.";
+    if (error?.code === "permission-denied") {
+      message = "Firestore Rules denied the config/market read. No settings have been changed.";
+    } else if (error?.message === "MARKET_CONFIG_MISSING") {
+      message = "The config/market document does not exist. The Admin Panel will not create a default config automatically.";
+    } else if (error?.message?.startsWith("MARKET_")) {
+      message = "The saved config/market document does not match the expected schema or Rules-fixed limits. It was left untouched.";
+    }
+    setMarketSettingsMessage(message, "error");
+  } finally {
+    if (requestId === marketSettingsLoadRequest) {
+      marketSettingsLoading = false;
+      refreshMarketSettingsButton.disabled = false;
+      updateMarketSettingsFormState();
+    }
+  }
+}
+
+function settingsSectionsChanged(next) {
+  const original = marketSettingsOriginal;
+  if (!original) return [];
+  const changed = [];
+  if (
+    next.announcement.text !== original.announcement.text ||
+    next.announcement.active !== original.announcement.active ||
+    formatTimestampForDateTimeInput(next.announcement.until) !==
+      formatTimestampForDateTimeInput(original.announcement.until)
+  ) changed.push("announcement");
+  if (JSON.stringify(next.blockedWords) !== JSON.stringify(original.blockedWords)) {
+    changed.push("blocked words");
+  }
+  if (
+    next.rankWeights.newness !== original.rankWeights.newness ||
+    next.rankWeights.rating !== original.rankWeights.rating ||
+    next.rankWeights.match !== original.rankWeights.match
+  ) changed.push("ranking weights");
+  return changed;
+}
+
+async function saveMarketSettings(event) {
+  event.preventDefault();
+  if (marketSettingsSaving || !marketSettingsLoaded || !adminAuthorized) return;
+
+  const admin = auth?.currentUser;
+  if (!admin || !admin.emailVerified) {
+    setMarketSettingsMessage("Administrator verification is no longer active. Sign in again.", "error");
+    return;
+  }
+
+  const wordsRaw = settingsBlockedWords.value
+    .split(/\r?\n/)
+    .map((word) => word.trim())
+    .filter(Boolean);
+  const words = currentBlockedWords();
+  if (words.length > 300) {
+    setMarketSettingsMessage("Blocked words can contain at most 300 unique non-empty entries.", "error");
+    return;
+  }
+  if (words.some((word) => word.length > 100)) {
+    setMarketSettingsMessage("Each blocked word or phrase must be 100 characters or fewer.", "error");
+    return;
+  }
+
+  const rankWeights = currentRankWeights();
+  if (![rankWeights.newness, rankWeights.rating, rankWeights.match].every(
+    (value) => Number.isInteger(value) && value >= 0 && value <= 100
+  ) || rankWeights.newness + rankWeights.rating + rankWeights.match !== 100) {
+    setMarketSettingsMessage("Ranking weights must be whole percentages adding up to exactly 100%.", "error");
+    return;
+  }
+
+  const text = settingsAnnouncementText.value;
+  if (text.length > 500) {
+    setMarketSettingsMessage("Announcement text cannot exceed 500 characters.", "error");
+    return;
+  }
+  let until = null;
+  if (settingsAnnouncementUntil.value) {
+    const parsedDate = new Date(settingsAnnouncementUntil.value);
+    if (Number.isNaN(parsedDate.getTime())) {
+      setMarketSettingsMessage("Select a valid announcement expiry date and time.", "error");
+      return;
+    }
+    until = Timestamp.fromDate(parsedDate);
+  }
+
+  const next = {
+    announcement: { text, active: settingsAnnouncementActive.checked, until },
+    blockedWords: words,
+    rankWeights
+  };
+  const changedSections = settingsSectionsChanged(next);
+  if (changedSections.length === 0) {
+    setMarketSettingsMessage("No changes detected. Current configuration was not written.", "info");
+    return;
+  }
+
+  marketSettingsSaving = true;
+  updateMarketSettingsFormState();
+  refreshMarketSettingsButton.disabled = true;
+  setMarketSettingsMessage("Saving configuration and administrator audit record atomically…", "info");
+
+  try {
+    await admin.getIdToken(true);
+    const configRef = doc(db, "config", "market");
+    const auditRef = doc(collection(db, "adminLogs"));
+    await runTransaction(db, async (transaction) => {
+      const currentSnapshot = await transaction.get(configRef);
+      if (!currentSnapshot.exists()) throw new Error("MARKET_CONFIG_MISSING");
+      const current = parseMarketConfigData(currentSnapshot.data());
+      if (current.lastAuditLogId !== marketSettingsBaseAuditLogId) {
+        throw new Error("MARKET_CONFIG_STALE");
+      }
+      if (!marketLimitsMatchRules(current.limits)) throw new Error("MARKET_LIMITS_INVALID");
+
+      const payload = {
+        announcement: next.announcement,
+        blockedWords: next.blockedWords,
+        rankWeights: next.rankWeights,
+        limits: { ...current.limits },
+        lastAuditLogId: auditRef.id
+      };
+      transaction.set(configRef, payload);
+      transaction.set(auditRef, {
+        adminId: admin.uid,
+        action: "update_market_config",
+        targetType: "config",
+        targetId: "market",
+        reason: "Market settings updated",
+        note: `Updated sections: ${changedSections.join(", ")}. Blocked word entries: ${words.length}. Ranking weights: newness ${rankWeights.newness}%, rating ${rankWeights.rating}%, match ${rankWeights.match}%.`,
+        createdAt: serverTimestamp()
+      });
+    });
+
+    marketSettingsLoaded = false;
+    setMarketSettingsMessage("Market settings saved and administrator audit record created.", "success");
+    await loadMarketSettings();
+  } catch (error) {
+    console.error("Market settings save failed:", error);
+    let message = "Market settings could not be saved. No partial update was committed.";
+    if (error?.code === "permission-denied") {
+      message = "Published Firestore Rules rejected the config update or audit record. No settings were changed.";
+    } else if (error?.message === "MARKET_CONFIG_STALE") {
+      message = "Another administrator changed Market settings after you loaded them. Reload current values before saving.";
+    } else if (error?.message === "MARKET_CONFIG_MISSING") {
+      message = "The config/market document no longer exists. No default document was created.";
+    } else if (error?.message === "MARKET_LIMITS_INVALID") {
+      message = "The saved marketplace limits do not match the five Rules-enforced values. No config update was attempted.";
+    }
+    setMarketSettingsMessage(message, "error");
+  } finally {
+    marketSettingsSaving = false;
+    refreshMarketSettingsButton.disabled = false;
+    updateMarketSettingsFormState();
+  }
+}
+
 function setDecisionMessage(message, kind = "error") {
   decisionMessage.textContent = message;
   decisionMessage.dataset.kind = kind;
@@ -1718,6 +2087,24 @@ rejectAppealButton.addEventListener("click", () => {
 });
 supportStatusFilter.addEventListener("change", renderSupport);
 refreshSupportButton.addEventListener("click", () => void loadSupport(true));
+marketSettingsForm.addEventListener("submit", saveMarketSettings);
+refreshMarketSettingsButton.addEventListener("click", () => {
+  if (marketSettingsSaving) return;
+  marketSettingsLoaded = false;
+  void loadMarketSettings();
+});
+[
+  settingsAnnouncementText,
+  settingsAnnouncementActive,
+  settingsAnnouncementUntil,
+  settingsBlockedWords,
+  settingsWeightNewness,
+  settingsWeightRating,
+  settingsWeightMatch
+].forEach((control) => {
+  control.addEventListener("input", updateMarketSettingsFormState);
+  control.addEventListener("change", updateMarketSettingsFormState);
+});
 loadOlderSupportButton.addEventListener("click", () => void loadSupport(false));
 studentSearch.addEventListener("input", renderStudents);
 studentStatusFilter.addEventListener("change", renderStudents);
@@ -1740,6 +2127,8 @@ openReportsModule.addEventListener("click", () => showDashboardSection("reports"
 openListingsModule.addEventListener("click", () => showDashboardSection("listings"));
 openStudentsModule.addEventListener("click", () => showDashboardSection("students"));
 openSupportModule.addEventListener("click", () => showDashboardSection("support"));
+openMarketSettingsModule.addEventListener("click", () => showDashboardSection("market-settings"));
+marketSettingsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 supportBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 studentsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 listingsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
