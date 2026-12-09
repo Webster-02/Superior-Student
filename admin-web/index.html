@@ -77,8 +77,8 @@
           </div>
           <div class="sidebar-label">WORKSPACE</div>
           <nav class="side-nav" aria-label="Admin workspace">
-            <a class="nav-link active" href="#overview"><span class="nav-icon">⌂</span>Overview</a>
-            <span class="nav-link nav-disabled"><span class="nav-icon">⚑</span>Reports <small>Next</small></span>
+            <a class="nav-link active" href="#overview" id="overview-nav"><span class="nav-icon">⌂</span>Overview</a>
+            <a class="nav-link" href="#reports" id="reports-nav"><span class="nav-icon">⚑</span>Reports</a>
             <span class="nav-link nav-disabled"><span class="nav-icon">▤</span>Listings <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">♙</span>Students <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">✉</span>Support & appeals <small>Next</small></span>
@@ -91,7 +91,8 @@
           </div>
         </aside>
 
-        <section class="main-panel" id="overview">
+        <section class="main-panel">
+          <div id="overview-content">
           <header class="topbar">
             <div>
               <p class="eyebrow">ADMINISTRATION</p>
@@ -123,11 +124,11 @@
           </section>
 
           <section class="module-grid" aria-label="Management modules">
-            <article class="module-card">
+            <button class="module-card module-card-button" id="open-reports-module" type="button">
               <div class="module-icon icon-rose">⚑</div>
               <div><h3>Reports & moderation</h3><p>Review student reports and record decisions.</p></div>
-              <span class="module-status">Next module</span>
-            </article>
+              <span class="module-status">Open module →</span>
+            </button>
             <article class="module-card">
               <div class="module-icon icon-blue">▤</div>
               <div><h3>Tasks & offers</h3><p>Review listings, moderate content and manage pins.</p></div>
@@ -157,8 +158,57 @@
 
           <section class="safety-panel">
             <strong>Security boundary</strong>
-            <p>This first admin-web step only signs in and checks authorization. It does not read student records, perform moderation, change Market settings, or write to Firestore.</p>
+            <p>The Reports module can now read the latest Market reports for verified administrators. It is read-only: no moderation status, student data, listing data, Market settings or Firestore records are changed.</p>
           </section>
+          </div>
+
+          <section id="reports-panel" class="reports-panel" hidden aria-labelledby="reports-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">MODERATION WORKSPACE</p>
+                <h1 id="reports-title">Reports & moderation</h1>
+              </div>
+              <button id="back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Student reports</h2>
+                <p>Review reports submitted against Market tasks, offers and student profiles.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <section class="reports-toolbar" aria-label="Report filters and refresh">
+              <div class="report-filter">
+                <label for="report-status-filter">Filter by status</label>
+                <select id="report-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="open">Open</option>
+                  <option value="under_review">Under review</option>
+                  <option value="action_taken">Action taken</option>
+                  <option value="dismissed">Dismissed</option>
+                </select>
+              </div>
+              <button id="refresh-reports" class="primary-button report-refresh-button" type="button">
+                <span>Refresh reports</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="reports-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="reports-message" class="reports-message" role="status" aria-live="polite">Open this module to load the latest reports.</p>
+            <div id="reports-list" class="reports-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-reports" class="secondary-button load-older-button" type="button" hidden>Load older reports</button>
+              <span>Reports are loaded newest first, 50 at a time. Status filtering applies to the reports currently loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Read-only security boundary</strong>
+              <p>This page reads only the <code>reports</code> collection after the verified administrator check. It does not open target records, expose reporter email addresses, change report status, or write moderation decisions.</p>
+            </section>
+          </section>
+
           <footer class="dashboard-footer">Superior Student · U2U Market Admin <span id="admin-uid"></span></footer>
         </section>
       </main>
