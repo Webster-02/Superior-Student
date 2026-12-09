@@ -179,5 +179,5 @@ The first Admin Web increment is deliberately limited to authentication and auth
 - This matches the current Rules helpers: `marketVerified()` checks `email_verified == true`; `marketIsAdmin()` checks that `admins/{request.auth.uid}` exists. The `admins/{uid}` rule permits only self-get and denies client list/create/update/delete.
 - Admin allowlist records must be provisioned through trusted Firebase Console access. The web UI has no registration and does not grant roles.
 - The six dashboard module tiles are navigation placeholders only. No student data, listing, report, support, configuration or audit-log reads are performed; no Firestore writes are performed.
-- `admin-web/firebase-config.js` is local-only and git-ignored. `firebase-config.example.js` and the README explain how to register a Web app in the existing `pachattarpercent` Firebase project and configure the local preview.
+- The user registered the Web app in the existing `pachattarpercent` Firebase project and supplied its client SDK configuration. It is loaded by `admin-web/firebase-config.public.js`; the Firebase client configuration contains public project/app identifiers, not Admin SDK credentials. The Admin SDK service-account key must never be placed in this browser app.
 - No `hosting` target was added to `firebase.json`; no deployment or production data/rules/index change occurred.
