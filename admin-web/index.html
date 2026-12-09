@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=reports-nav-2" />
+    <link rel="stylesheet" href="./styles.css?v=moderation-actions-1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=reports-nav-2"></script>
+    <script type="module" src="./app.js?v=moderation-actions-1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -204,10 +204,25 @@
             </div>
 
             <section class="safety-panel reports-safety-panel">
-              <strong>Read-only security boundary</strong>
-              <p>This page reads only the <code>reports</code> collection after the verified administrator check. It does not open target records, expose reporter email addresses, change report status, or write moderation decisions.</p>
+              <strong>Moderation and audit boundary</strong>
+              <p>Only report status can be changed. Each decision and its admin note are written together with an audit record in one atomic Firestore transaction. Original report content and target records are not changed.</p>
             </section>
           </section>
+
+          <dialog id="decision-dialog" class="decision-dialog" aria-labelledby="decision-title">
+            <form id="decision-form" class="decision-form">
+              <p class="eyebrow">MODERATION DECISION</p>
+              <h2 id="decision-title">Confirm report decision</h2>
+              <p id="decision-summary" class="decision-summary"></p>
+              <label for="decision-note">Reason / admin note <span>Required</span></label>
+              <textarea id="decision-note" rows="4" maxlength="600" minlength="5" required placeholder="Explain the reason for this decision. This will be included in the audit log."></textarea>
+              <p id="decision-message" class="decision-message" role="status" aria-live="polite"></p>
+              <div class="decision-actions">
+                <button id="cancel-decision" class="secondary-button" type="button">Cancel</button>
+                <button id="confirm-decision" class="primary-button" type="submit">Confirm decision</button>
+              </div>
+            </form>
+          </dialog>
 
           <footer class="dashboard-footer">Superior Student · U2U Market Admin <span id="admin-uid"></span></footer>
         </section>
