@@ -47,8 +47,17 @@ jobs:
           grep -q 'startAfter' admin-web/app.js
           grep -q 'runTransaction(db' admin-web/app.js
           grep -q 'serverTimestamp()' admin-web/app.js
-          grep -q 'transaction.update(reportRef, { status:' admin-web/app.js
+          grep -q 'transaction.update(reportRef, {' admin-web/app.js
+          grep -q 'lastAuditLogId: auditRef.id' admin-web/app.js
+          grep -q 'lastAdminNoticeId: noticeRef.id' admin-web/app.js
           grep -q 'transaction.set(auditRef' admin-web/app.js
+          grep -q 'action: "set_report_status"' admin-web/app.js
+          grep -q 'targetType: "report"' admin-web/app.js
+          grep -q 'targetId: decision.reportId' admin-web/app.js
+          grep -q 'transaction.set(noticeRef' admin-web/app.js
+          grep -q 'collection(db, "users", currentReport.reporterId, "notices")' admin-web/app.js
+          grep -q 'relatedType: "report"' admin-web/app.js
+          grep -q 'relatedId: decision.reportId' admin-web/app.js
           grep -q 'collection(db, "adminLogs")' admin-web/app.js
           grep -q 'REPORT_TRANSITIONS' admin-web/app.js
           grep -q 'id="decision-dialog"' admin-web/index.html
