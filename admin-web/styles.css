@@ -730,3 +730,165 @@ button { cursor: pointer; }
   .support-reply-header { align-items: flex-start; flex-direction: column; gap: 3px; }
 }
 
+/* Full Support ticket and Appeal detail with audited actions */
+.support-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid #edf0e9;
+  padding-top: 12px;
+}
+.support-open-button {
+  width: auto;
+  min-height: 38px;
+  margin: 0;
+  justify-content: center;
+  padding: 0 14px;
+  font-size: 10px;
+}
+.support-detail-dialog {
+  width: min(100% - 24px, 760px);
+  max-width: 760px;
+  max-height: min(92vh, 900px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  padding: 0;
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgba(20, 32, 24, .22);
+}
+.support-detail-dialog::backdrop {
+  background: rgba(17, 29, 21, .48);
+  backdrop-filter: blur(3px);
+}
+.support-detail-content { display: grid; gap: 16px; padding: 24px; }
+.support-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.support-detail-header h2 {
+  margin: 0 0 6px;
+  font-family: "Manrope", sans-serif;
+  font-size: 22px;
+  letter-spacing: -.04em;
+  overflow-wrap: anywhere;
+}
+.support-detail-header button {
+  width: auto;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 13px;
+  font-size: 10px;
+}
+.support-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fbfcf9;
+  padding: 13px;
+}
+.support-detail-message {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 15px;
+}
+.support-detail-message p {
+  margin: 0;
+  color: #49574d;
+  font-size: 12px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.support-detail-conversation {
+  display: grid;
+  gap: 10px;
+}
+.support-detail-conversation h3,
+.support-action-section h3 {
+  margin: 0;
+  font-family: "Manrope", sans-serif;
+  font-size: 14px;
+  letter-spacing: -.02em;
+}
+.support-action-section {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fbfcf9;
+  padding: 15px;
+}
+.support-action-section > p {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.support-action-section label {
+  font-size: 10px;
+  font-weight: 700;
+}
+.support-action-section textarea {
+  width: 100%;
+  min-height: 95px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  padding: 11px 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.support-action-section textarea:focus {
+  outline: none;
+  border-color: #82976d;
+  box-shadow: 0 0 0 3px rgba(153, 189, 100, .17);
+}
+.support-action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.support-action-buttons button {
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  justify-content: center;
+  padding: 0 14px;
+  font-size: 10px;
+}
+.support-action-buttons button:disabled { cursor: wait; opacity: .6; }
+.support-reject-button {
+  border-color: #eadfda;
+  background: #faf4f1;
+  color: #86584f;
+}
+.support-detail-dialog .decision-message {
+  margin: 0;
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.support-detail-dialog .decision-message[data-kind="error"] { background: #fff1ef; }
+.support-detail-dialog .decision-message[data-kind="success"] { background: #f1f8ed; color: #577548; }
+@media (max-width: 620px) {
+  .support-detail-content { padding: 17px; }
+  .support-detail-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .support-detail-header { align-items: flex-start; }
+  .support-action-buttons { align-items: stretch; flex-direction: column; }
+  .support-action-buttons button { width: 100%; }
+}
+@media (max-width: 420px) {
+  .support-detail-meta { grid-template-columns: 1fr; }
+}
+
