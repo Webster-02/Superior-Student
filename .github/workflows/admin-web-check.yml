@@ -80,6 +80,27 @@ jobs:
           grep -q 'function createSupportCard(ticket)' admin-web/app.js
           grep -q 'function loadSupport(reset = false)' admin-web/app.js
           grep -q 'function selectSupportType(type)' admin-web/app.js
+          grep -q 'id="support-detail-dialog"' admin-web/index.html
+          grep -q 'id="support-admin-reply"' admin-web/index.html
+          grep -q 'id="resolve-support-ticket"' admin-web/index.html
+          grep -q 'id="approve-appeal"' admin-web/index.html
+          grep -q 'id="reject-appeal"' admin-web/index.html
+          grep -q 'function openSupportDetail(ticketId)' admin-web/app.js
+          grep -q 'async function submitSupportAction(action, message)' admin-web/app.js
+          grep -q 'transaction.update(supportRef, {' admin-web/app.js
+          grep -q 'transaction.set(auditRef, {' admin-web/app.js
+          grep -q 'transaction.set(noticeRef, {' admin-web/app.js
+          grep -q 'transaction.update(profileRef, {' admin-web/app.js
+          grep -q 'reply_support_ticket' admin-web/app.js
+          grep -q 'resolve_support_ticket' admin-web/app.js
+          grep -q 'approve_appeal' admin-web/app.js
+          grep -q 'reject_appeal' admin-web/app.js
+          grep -q 'type: "support_reply"' admin-web/app.js
+          grep -q 'type: "appeal_result"' admin-web/app.js
+          grep -q 'openSupportTickets: openCount - 1' admin-web/app.js
+          grep -q 'operation: "resolve"' admin-web/app.js
+          grep -q 'supportList.addEventListener("click"' admin-web/app.js
+          grep -q 'setSupportActionBusy' admin-web/app.js
           grep -q 'ticket.type === "appeal"' admin-web/app.js
           if grep -Fq 'collection(db, "profiles")' admin-web/app.js || grep -Fq 'collection(db, "studentIds")' admin-web/app.js; then
             echo "Student identity profile collections must not be queried by the read-only account module."
