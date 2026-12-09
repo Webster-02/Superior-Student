@@ -992,8 +992,7 @@ function canApplyListingAction(listing, type, action) {
   if (action === "remove") {
     if (moderation === "removed") return false;
     if (type === "tasks") return true;
-    return (status === "active" && ["ok", "under_review"].includes(moderation)) ||
-      moderation === "hidden";
+    return status === "active" && ["ok", "under_review", "hidden"].includes(moderation);
   }
 
   if (action === "restore") {
