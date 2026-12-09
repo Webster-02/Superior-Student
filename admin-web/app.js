@@ -380,6 +380,7 @@ function setMarketSettingsMessage(message, kind = "info") {
 
 function resetMarketSettingsState() {
   marketSettingsLoaded = false;
+  marketSettingsLoading = false;
   marketSettingsSaving = false;
   marketSettingsBaseAuditLogId = null;
   marketSettingsOriginal = null;
