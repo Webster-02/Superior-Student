@@ -1186,7 +1186,7 @@ async function performListingAction(action) {
     ownerUid: listingOwnerUid(listing, type)
   };
   const targetType = type === "tasks" ? "task" : "offer";
-  const counterDelta = listingCounterDelta(listing, type, action);
+  let counterDelta = listingCounterDelta(listing, type, action);
   const nextModeration = action === "hide" ? "hidden"
     : action === "remove" ? "removed"
       : action === "restore" ? "ok" : listing.moderation;
@@ -1213,6 +1213,11 @@ async function performListingAction(action) {
     const auditRef = doc(collection(db, "adminLogs"));
     const noticeRef = doc(collection(db, "users", expected.ownerUid, "notices"));
     const profileRef = doc(db, "marketProfiles", expected.ownerUid);
+
+    if (action === "pin") {
+      const pinnedCountNow = await readPinnedListingCount();
+      if (pinnedCountNow >= 3) throw new Error("PIN_LIMIT_REACHED");
+    }
 
     await runTransaction(db, async (transaction) => {
       const listingSnapshot = await transaction.get(listingRef);
@@ -1262,16 +1267,6 @@ async function performListingAction(action) {
         } else if (counterDelta === -1) {
           nextCounter = count - 1;
         }
-      }
-
-      if (action === "pin") {
-        const pinnedTasksQuery = query(collection(db, "tasks"), where("pinned", "==", true), limit(4));
-        const pinnedOffersQuery = query(collection(db, "offers"), where("pinned", "==", true), limit(4));
-        const [pinnedTasks, pinnedOffers] = await Promise.all([
-          transaction.get(pinnedTasksQuery),
-          transaction.get(pinnedOffersQuery)
-        ]);
-        if (pinnedTasks.size + pinnedOffers.size >= 3) throw new Error("PIN_LIMIT_REACHED");
       }
 
       transaction.update(listingRef, {
