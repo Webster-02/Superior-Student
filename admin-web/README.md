@@ -79,11 +79,23 @@ The Listings workspace:
 
 The existing production Rules allow a verified signed-in admin to list tasks and offers through the `marketIsAdmin()` branch. No Rules or index changes are part of this increment.
 
+## Students — read-only marketplace account overview
+
+The Students workspace:
+
+- Reads the top-level `marketProfiles` collection only after the existing verified-email and `admins/{uid}` checks pass. The uploaded production Rules allow admins to list this collection through `marketIsAdmin()`.
+- Loads the 50 most recently updated account records first, ordered by `updatedAt` descending, and uses document-cursor pagination for older accounts.
+- Applies account-status, warning-count and UID search filters locally to records already loaded.
+- Displays only the marketplace account UID, status (`active`, `suspended`, or `banned`), warning count, suspension expiry, open-task count, active-offer count, account creation date and last-updated date.
+- Does not query `profiles`, `studentIds`, or other student identity collections. It does not fetch student names, email addresses, public academic IDs, profile details, settings, blocked UID lists, support records, proposals or conversations.
+- Does not create warnings, suspend or ban accounts, restore accounts, change counters, or write audit records. This first Students increment is strictly read-only.
+- Uses `updatedAt` ordering and client-side filters only; no new composite index is required by this query.
+
 ## Deployment
 
 - GitHub Pages publishes the `admin-web/` directory using `.github/workflows/deploy-admin-web-pages.yml`.
 - Admin Web URL: https://webster-02.github.io/Superior-Student/
 - The static site uses the existing Firebase Authentication and Firestore project; no custom server or Admin SDK service-account credential is included in the browser.
 - The Web app SDK configuration remains in `firebase-config.public.js`; it contains client app identifiers, not private service-account credentials.
-- The Reports and Listings modules are connected. Student management, Support & appeals, Market settings, and Audit log remain navigation placeholders.
+- The Reports, Listings and the read-only Students module are connected. Support & appeals, Market settings and Audit log remain navigation placeholders.
 - Firestore Rules, indexes, Android login/session code, chat, Nearby, and production data were not changed by this admin-web foundation.
