@@ -32,6 +32,7 @@ const overviewContent = document.querySelector("#overview-content");
 const reportsPanel = document.querySelector("#reports-panel");
 const listingsPanel = document.querySelector("#listings-panel");
 const studentsPanel = document.querySelector("#students-panel");
+const supportPanel = document.querySelector("#support-panel");
 const setupNotice = document.querySelector("#setup-notice");
 const loginForm = document.querySelector("#login-form");
 const loginButton = document.querySelector("#login-button");
@@ -43,13 +44,16 @@ const overviewNav = document.querySelector("#overview-nav");
 const reportsNav = document.querySelector("#reports-nav");
 const listingsNav = document.querySelector("#listings-nav");
 const studentsNav = document.querySelector("#students-nav");
+const supportNav = document.querySelector("#support-nav");
 const sideNav = document.querySelector(".side-nav");
 const openReportsModule = document.querySelector("#open-reports-module");
 const openListingsModule = document.querySelector("#open-listings-module");
 const openStudentsModule = document.querySelector("#open-students-module");
+const openSupportModule = document.querySelector("#open-support-module");
 const backToOverview = document.querySelector("#back-to-overview");
 const listingsBackToOverview = document.querySelector("#listings-back-to-overview");
 const studentsBackToOverview = document.querySelector("#students-back-to-overview");
+const supportBackToOverview = document.querySelector("#support-back-to-overview");
 const reportStatusFilter = document.querySelector("#report-status-filter");
 const refreshReportsButton = document.querySelector("#refresh-reports");
 const loadOlderReportsButton = document.querySelector("#load-older-reports");
@@ -80,10 +84,18 @@ const loadOlderStudentsButton = document.querySelector("#load-older-students");
 const studentsCount = document.querySelector("#students-count");
 const studentsMessage = document.querySelector("#students-message");
 const studentsList = document.querySelector("#students-list");
+const supportTabs = [...document.querySelectorAll("[data-support-type]")];
+const supportStatusFilter = document.querySelector("#support-status-filter");
+const refreshSupportButton = document.querySelector("#refresh-support");
+const loadOlderSupportButton = document.querySelector("#load-older-support");
+const supportCount = document.querySelector("#support-count");
+const supportMessage = document.querySelector("#support-message");
+const supportList = document.querySelector("#support-list");
 
 const REPORT_PAGE_SIZE = 50;
 const LISTING_PAGE_SIZE = 50;
 const STUDENT_PAGE_SIZE = 50;
+const SUPPORT_PAGE_SIZE = 50;
 const REPORT_TRANSITIONS = {
   open: [{ status: "under_review", label: "Start review" }],
   under_review: [
@@ -124,6 +136,13 @@ let studentsCache = [];
 let studentsCursor = null;
 let studentsLoaded = false;
 let studentsHaveMore = false;
+let activeSupportType = "all";
+let supportLoading = false;
+let supportLoadRequest = 0;
+let supportCache = [];
+let supportCursor = null;
+let supportLoaded = false;
+let supportHaveMore = false;
 let pendingDecision = null;
 let decisionSubmitting = false;
 
@@ -137,14 +156,17 @@ function showDashboardSection(section) {
   const showReports = section === "reports";
   const showListings = section === "listings";
   const showStudents = section === "students";
-  overviewContent.hidden = showReports || showListings || showStudents;
+  const showSupport = section === "support";
+  overviewContent.hidden = showReports || showListings || showStudents || showSupport;
   reportsPanel.hidden = !showReports;
   listingsPanel.hidden = !showListings;
   studentsPanel.hidden = !showStudents;
-  overviewNav.classList.toggle("active", !showReports && !showListings && !showStudents);
+  supportPanel.hidden = !showSupport;
+  overviewNav.classList.toggle("active", !showReports && !showListings && !showStudents && !showSupport);
   reportsNav.classList.toggle("active", showReports);
   listingsNav.classList.toggle("active", showListings);
   studentsNav.classList.toggle("active", showStudents);
+  supportNav.classList.toggle("active", showSupport);
 
   if (showReports && !reportsLoaded && !reportsLoading) {
     void loadReports(true);
@@ -154,6 +176,9 @@ function showDashboardSection(section) {
   }
   if (showStudents && !studentsLoaded && !studentsLoading) {
     void loadStudents(true);
+  }
+  if (showSupport && !supportLoaded && !supportLoading) {
+    void loadSupport(true);
   }
 }
 
@@ -213,6 +238,7 @@ async function verifyAdminAccess(user) {
   reportsHaveMore = false;
   resetListingsState();
   resetStudentsState();
+  resetSupportState();
   adminEmail.textContent = user.email || "Verified administrator";
   adminUid.textContent = `UID: ${user.uid}`;
   showView("dashboard");
@@ -239,6 +265,9 @@ function startAuthObserver() {
       resetStudentsState();
       studentsList.replaceChildren();
       studentsCount.textContent = "Not loaded yet";
+      resetSupportState();
+      supportList.replaceChildren();
+      supportCount.textContent = "Not loaded yet";
       showView("login");
       setLoginBusy(false);
       return;
@@ -280,6 +309,19 @@ function setStudentsMessage(message, kind = "info") {
   studentsMessage.textContent = message;
   studentsMessage.dataset.kind = kind;
   studentsMessage.hidden = !message;
+}
+
+function setSupportMessage(message, kind = "info") {
+  supportMessage.textContent = message;
+  supportMessage.dataset.kind = kind;
+  supportMessage.hidden = !message;
+}
+
+function resetSupportState() {
+  supportCache = [];
+  supportCursor = null;
+  supportLoaded = false;
+  supportHaveMore = false;
 }
 
 function resetStudentsState() {
@@ -907,6 +949,204 @@ async function loadStudents(reset = false) {
   }
 }
 
+function createSupportReply(reply, index) {
+  const item = document.createElement("article");
+  item.className = "support-reply";
+
+  const header = document.createElement("div");
+  header.className = "support-reply-header";
+
+  const author = document.createElement("strong");
+  author.textContent = reply?.from === "admin" ? "Administrator" : reply?.from === "user" ? "Student" : "Reply";
+  const date = document.createElement("span");
+  date.textContent = formatReportDate(reply?.at);
+  header.append(author, date);
+
+  const message = document.createElement("p");
+  message.textContent = typeof reply?.text === "string" ? reply.text : "Message unavailable.";
+
+  item.append(header, message);
+  return item;
+}
+
+function createSupportCard(ticket) {
+  const card = document.createElement("article");
+  card.className = "report-card support-card";
+
+  const header = document.createElement("div");
+  header.className = "report-card-header";
+
+  const heading = document.createElement("div");
+  heading.className = "report-card-heading";
+
+  const subject = document.createElement("h3");
+  subject.textContent = typeof ticket.subject === "string" && ticket.subject.trim()
+    ? ticket.subject
+    : "Support request";
+
+  const id = document.createElement("p");
+  id.className = "report-document-id";
+  id.textContent = ticket.id || "Request ID unavailable";
+  heading.append(subject, id);
+
+  const statusValue = typeof ticket.status === "string" ? ticket.status : "unknown";
+  const status = document.createElement("span");
+  status.className = `report-status status-${statusValue.replace(/[^a-z_]/g, "")}`;
+  status.textContent = humanizeReportValue(statusValue);
+  header.append(heading, status);
+
+  const chips = document.createElement("div");
+  chips.className = "listing-chips";
+
+  const type = document.createElement("span");
+  type.className = "report-status status-under_review";
+  type.textContent = ticket.type === "appeal"
+    ? "Appeal"
+    : `Support · ${humanizeReportValue(ticket.type)}`;
+  chips.append(type);
+
+  if (ticket.relatedType || ticket.relatedId) {
+    const relation = document.createElement("span");
+    relation.className = "listing-flag";
+    relation.textContent = `Related: ${humanizeReportValue(ticket.relatedType)} · ${String(ticket.relatedId || "Not provided")}`;
+    chips.append(relation);
+  }
+
+  const details = document.createElement("div");
+  details.className = "support-body";
+  const bodyLabel = document.createElement("span");
+  bodyLabel.className = "report-field-label";
+  bodyLabel.textContent = "Student message";
+  const body = document.createElement("p");
+  body.textContent = typeof ticket.body === "string" ? ticket.body : "Message unavailable.";
+  details.append(bodyLabel, body);
+
+  const meta = document.createElement("div");
+  meta.className = "report-fields support-fields";
+  meta.append(
+    createListingField("Student UID", typeof ticket.userId === "string" ? ticket.userId : "Not provided"),
+    createListingField("Request type", humanizeReportValue(ticket.type)),
+    createListingField("Created", formatReportDate(ticket.createdAt)),
+    createListingField("Last updated", formatReportDate(ticket.updatedAt))
+  );
+
+  const replies = Array.isArray(ticket.replies) ? ticket.replies : [];
+  const conversation = document.createElement("details");
+  conversation.className = "support-conversation";
+  const summary = document.createElement("summary");
+  summary.textContent = replies.length === 1 ? "1 conversation reply" : `${replies.length} conversation replies`;
+  const replyList = document.createElement("div");
+  replyList.className = "support-replies";
+  replies.forEach((reply, index) => replyList.append(createSupportReply(reply, index)));
+  if (replies.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "support-no-replies";
+    empty.textContent = "No replies yet.";
+    replyList.append(empty);
+  }
+  conversation.append(summary, replyList);
+
+  card.append(header, chips, details, meta, conversation);
+  return card;
+}
+
+function renderSupport() {
+  const selectedStatus = supportStatusFilter.value;
+  const visible = supportCache.filter((ticket) =>
+    (activeSupportType === "all" ||
+      (activeSupportType === "appeal" && ticket.type === "appeal") ||
+      (activeSupportType === "ticket" && ticket.type !== "appeal")) &&
+    (selectedStatus === "all" || ticket.status === selectedStatus)
+  );
+
+  supportList.replaceChildren();
+  visible.forEach((ticket) => supportList.append(createSupportCard(ticket)));
+  supportCount.textContent = `Showing ${visible.length} of ${supportCache.length} loaded requests`;
+  loadOlderSupportButton.hidden = !supportHaveMore;
+
+  if (supportCache.length === 0 && supportLoaded) {
+    setSupportMessage("No support requests or appeals were found.", "empty");
+  } else if (supportCache.length > 0 && visible.length === 0) {
+    setSupportMessage("No loaded requests match these filters. Load older requests or adjust the filters.", "empty");
+  } else if (visible.length > 0) {
+    setSupportMessage("", "info");
+  }
+}
+
+async function loadSupport(reset = false) {
+  if (!adminAuthorized || !auth?.currentUser || !db || supportLoading) return;
+  if (!reset && !supportCursor) return;
+
+  supportLoading = true;
+  const requestId = ++supportLoadRequest;
+  refreshSupportButton.disabled = true;
+  loadOlderSupportButton.disabled = true;
+  refreshSupportButton.querySelector("span:first-child").textContent = "Loading…";
+  setSupportMessage(reset ? "Loading support requests and appeals…" : "Loading older requests…", "info");
+
+  if (reset) {
+    supportCache = [];
+    supportCursor = null;
+    supportHaveMore = false;
+    supportLoaded = false;
+    renderSupport();
+  }
+
+  try {
+    const constraints = [orderBy("updatedAt", "desc"), limit(SUPPORT_PAGE_SIZE)];
+    if (!reset && supportCursor) constraints.push(startAfter(supportCursor));
+
+    const supportQuery = query(collection(db, "support"), ...constraints);
+    const snapshot = await getDocs(supportQuery);
+
+    if (requestId !== supportLoadRequest || !adminAuthorized) return;
+
+    const page = snapshot.docs.map((document) => ({
+      id: document.id,
+      ...document.data()
+    }));
+
+    supportCache = reset ? page : supportCache.concat(page);
+    if (snapshot.docs.length > 0) {
+      supportCursor = snapshot.docs[snapshot.docs.length - 1];
+    }
+    supportHaveMore = snapshot.docs.length === SUPPORT_PAGE_SIZE;
+    supportLoaded = true;
+    renderSupport();
+
+    setSupportMessage(
+      supportCache.length > 0
+        ? `Loaded ${supportCache.length} requests. Most recently updated appear first.`
+        : "No support requests or appeals were found.",
+      supportCache.length > 0 ? "success" : "empty"
+    );
+  } catch (error) {
+    console.error("Admin support query failed:", error);
+    const message = error?.code === "permission-denied"
+      ? "Firestore Rules denied the support inbox query. The signed-in admin must pass the verified-email and administrator checks."
+      : "Support requests could not be loaded. Check the network and try Refresh requests again.";
+    setSupportMessage(message, "error");
+  } finally {
+    if (requestId === supportLoadRequest) {
+      supportLoading = false;
+      refreshSupportButton.disabled = false;
+      loadOlderSupportButton.disabled = false;
+      refreshSupportButton.querySelector("span:first-child").textContent = "Refresh requests";
+    }
+  }
+}
+
+function selectSupportType(type) {
+  if (!["all", "ticket", "appeal"].includes(type)) return;
+  activeSupportType = type;
+  supportTabs.forEach((tab) => {
+    const selected = tab.dataset.supportType === type;
+    tab.classList.toggle("active", selected);
+    tab.setAttribute("aria-selected", String(selected));
+  });
+  renderSupport();
+}
+
 function setDecisionMessage(message, kind = "error") {
   decisionMessage.textContent = message;
   decisionMessage.dataset.kind = kind;
@@ -1081,6 +1321,12 @@ updateListingStatusOptions();
 listingTabs.forEach((tab) => {
   tab.addEventListener("click", () => selectListingType(tab.dataset.listingType));
 });
+supportTabs.forEach((tab) => {
+  tab.addEventListener("click", () => selectSupportType(tab.dataset.supportType));
+});
+supportStatusFilter.addEventListener("change", renderSupport);
+refreshSupportButton.addEventListener("click", () => void loadSupport(true));
+loadOlderSupportButton.addEventListener("click", () => void loadSupport(false));
 studentSearch.addEventListener("input", renderStudents);
 studentStatusFilter.addEventListener("change", renderStudents);
 studentWarningFilter.addEventListener("change", renderStudents);
@@ -1101,6 +1347,8 @@ sideNav.addEventListener("click", (event) => {
 openReportsModule.addEventListener("click", () => showDashboardSection("reports"));
 openListingsModule.addEventListener("click", () => showDashboardSection("listings"));
 openStudentsModule.addEventListener("click", () => showDashboardSection("students"));
+openSupportModule.addEventListener("click", () => showDashboardSection("support"));
+supportBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 studentsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 listingsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 backToOverview.addEventListener("click", () => showDashboardSection("overview"));
