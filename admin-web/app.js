@@ -1186,7 +1186,7 @@ async function performListingAction(action) {
     ownerUid: listingOwnerUid(listing, type)
   };
   const targetType = type === "tasks" ? "task" : "offer";
-  let counterDelta = listingCounterDelta(listing, type, action);
+  const plannedCounterDelta = listingCounterDelta(listing, type, action);
   const nextModeration = action === "hide" ? "hidden"
     : action === "remove" ? "removed"
       : action === "restore" ? "ok" : listing.moderation;
@@ -1244,10 +1244,11 @@ async function performListingAction(action) {
       let profileSnapshot = null;
       let profileData = null;
       let nextCounter = null;
+      let counterDeltaForCommit = plannedCounterDelta;
       let counterKey = type === "tasks" ? "openTasks" : "activeOffers";
       let profileStatus = null;
 
-      if (counterDelta !== 0 || (action === "hide" && ["ok", "under_review"].includes(current.moderation) &&
+      if (counterDeltaForCommit !== 0 || (action === "hide" && ["ok", "under_review"].includes(current.moderation) &&
           ((type === "tasks" && current.status === "open") || (type === "offers" && current.status === "active")))) {
         profileSnapshot = await transaction.get(profileRef);
         if (!profileSnapshot.exists()) throw new Error("LISTING_PROFILE_NOT_FOUND");
@@ -1255,16 +1256,16 @@ async function performListingAction(action) {
         const count = profileData[counterKey];
         profileStatus = profileData.status;
 
-        if (counterDelta === -1 && (!Number.isInteger(count) || count <= 0)) {
+        if (counterDeltaForCommit === -1 && (!Number.isInteger(count) || count <= 0)) {
           const suspensionAlreadyReleased = action === "hide" &&
             ["suspended", "banned"].includes(profileStatus) && count === 0;
           if (!suspensionAlreadyReleased) throw new Error("LISTING_COUNTER_INVALID");
-          counterDelta = 0;
-        } else if (counterDelta === 1) {
+          counterDeltaForCommit = 0;
+        } else if (counterDeltaForCommit === 1) {
           const limitValue = type === "tasks" ? 3 : 5;
           if (!Number.isInteger(count) || count >= limitValue) throw new Error("LISTING_COUNTER_LIMIT");
           nextCounter = count + 1;
-        } else if (counterDelta === -1) {
+        } else if (counterDeltaForCommit === -1) {
           nextCounter = count - 1;
         }
       }
@@ -1282,7 +1283,7 @@ async function performListingAction(action) {
           [counterKey]: nextCounter,
           lastMutation: {
             kind: type === "tasks" ? "task" : "offer",
-            operation: counterDelta < 0 ? "moderate_deactivate" : "moderate_restore",
+            operation: counterDeltaForCommit < 0 ? "moderate_deactivate" : "moderate_restore",
             targetId: id,
             at: serverTimestamp()
           },
