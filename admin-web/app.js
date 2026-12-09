@@ -35,6 +35,7 @@ const listingsPanel = document.querySelector("#listings-panel");
 const studentsPanel = document.querySelector("#students-panel");
 const supportPanel = document.querySelector("#support-panel");
 const marketSettingsPanel = document.querySelector("#market-settings-panel");
+const auditPanel = document.querySelector("#audit-panel");
 const setupNotice = document.querySelector("#setup-notice");
 const loginForm = document.querySelector("#login-form");
 const loginButton = document.querySelector("#login-button");
@@ -48,17 +49,20 @@ const listingsNav = document.querySelector("#listings-nav");
 const studentsNav = document.querySelector("#students-nav");
 const supportNav = document.querySelector("#support-nav");
 const marketSettingsNav = document.querySelector("#market-settings-nav");
+const auditNav = document.querySelector("#audit-nav");
 const sideNav = document.querySelector(".side-nav");
 const openReportsModule = document.querySelector("#open-reports-module");
 const openListingsModule = document.querySelector("#open-listings-module");
 const openStudentsModule = document.querySelector("#open-students-module");
 const openSupportModule = document.querySelector("#open-support-module");
 const openMarketSettingsModule = document.querySelector("#open-market-settings-module");
+const openAuditModule = document.querySelector("#open-audit-module");
 const backToOverview = document.querySelector("#back-to-overview");
 const listingsBackToOverview = document.querySelector("#listings-back-to-overview");
 const studentsBackToOverview = document.querySelector("#students-back-to-overview");
 const supportBackToOverview = document.querySelector("#support-back-to-overview");
 const marketSettingsBackToOverview = document.querySelector("#market-settings-back-to-overview");
+const auditBackToOverview = document.querySelector("#audit-back-to-overview");
 const reportStatusFilter = document.querySelector("#report-status-filter");
 const refreshReportsButton = document.querySelector("#refresh-reports");
 const loadOlderReportsButton = document.querySelector("#load-older-reports");
@@ -128,11 +132,20 @@ const settingsLimitsGrid = document.querySelector("#settings-limits-grid");
 const marketSettingsMessage = document.querySelector("#market-settings-message");
 const refreshMarketSettingsButton = document.querySelector("#refresh-market-settings");
 const saveMarketSettingsButton = document.querySelector("#save-market-settings");
+const auditSearch = document.querySelector("#audit-search");
+const auditActionFilter = document.querySelector("#audit-action-filter");
+const auditTargetFilter = document.querySelector("#audit-target-filter");
+const refreshAuditButton = document.querySelector("#refresh-audit");
+const loadOlderAuditButton = document.querySelector("#load-older-audit");
+const auditCount = document.querySelector("#audit-count");
+const auditMessage = document.querySelector("#audit-message");
+const auditList = document.querySelector("#audit-list");
 
 const REPORT_PAGE_SIZE = 50;
 const LISTING_PAGE_SIZE = 50;
 const STUDENT_PAGE_SIZE = 50;
 const SUPPORT_PAGE_SIZE = 50;
+const AUDIT_PAGE_SIZE = 50;
 const REPORT_TRANSITIONS = {
   open: [{ status: "under_review", label: "Start review" }],
   under_review: [
@@ -186,6 +199,12 @@ let marketSettingsSaving = false;
 let marketSettingsLoadRequest = 0;
 let marketSettingsBaseAuditLogId = null;
 let marketSettingsOriginal = null;
+let auditLoading = false;
+let auditLoadRequest = 0;
+let auditCache = [];
+let auditCursor = null;
+let auditLoaded = false;
+let auditHaveMore = false;
 let activeSupportTicketId = null;
 let supportActionBusy = false;
 let pendingDecision = null;
@@ -203,18 +222,21 @@ function showDashboardSection(section) {
   const showStudents = section === "students";
   const showSupport = section === "support";
   const showMarketSettings = section === "market-settings";
-  overviewContent.hidden = showReports || showListings || showStudents || showSupport || showMarketSettings;
+  const showAudit = section === "audit";
+  overviewContent.hidden = showReports || showListings || showStudents || showSupport || showMarketSettings || showAudit;
   reportsPanel.hidden = !showReports;
   listingsPanel.hidden = !showListings;
   studentsPanel.hidden = !showStudents;
   supportPanel.hidden = !showSupport;
   marketSettingsPanel.hidden = !showMarketSettings;
-  overviewNav.classList.toggle("active", !showReports && !showListings && !showStudents && !showSupport && !showMarketSettings);
+  auditPanel.hidden = !showAudit;
+  overviewNav.classList.toggle("active", !showReports && !showListings && !showStudents && !showSupport && !showMarketSettings && !showAudit);
   reportsNav.classList.toggle("active", showReports);
   listingsNav.classList.toggle("active", showListings);
   studentsNav.classList.toggle("active", showStudents);
   supportNav.classList.toggle("active", showSupport);
   marketSettingsNav.classList.toggle("active", showMarketSettings);
+  auditNav.classList.toggle("active", showAudit);
 
   if (showReports && !reportsLoaded && !reportsLoading) {
     void loadReports(true);
@@ -230,6 +252,9 @@ function showDashboardSection(section) {
   }
   if (showMarketSettings && !marketSettingsLoaded && !marketSettingsLoading) {
     void loadMarketSettings();
+  }
+  if (showAudit && !auditLoaded && !auditLoading) {
+    void loadAudit(true);
   }
 }
 
@@ -291,6 +316,7 @@ async function verifyAdminAccess(user) {
   resetStudentsState();
   resetSupportState();
   resetMarketSettingsState();
+  resetAuditState();
   adminEmail.textContent = user.email || "Verified administrator";
   adminUid.textContent = `UID: ${user.uid}`;
   showView("dashboard");
@@ -323,6 +349,10 @@ function startAuthObserver() {
       resetMarketSettingsState();
       marketSettingsMessage.textContent = "Sign in as an administrator to load Market settings.";
       saveMarketSettingsButton.disabled = true;
+      resetAuditState();
+      auditList.replaceChildren();
+      auditCount.textContent = "Not loaded yet";
+      auditSearch.value = "";
       showView("login");
       setLoginBusy(false);
       return;
@@ -376,6 +406,26 @@ function setMarketSettingsMessage(message, kind = "info") {
   marketSettingsMessage.textContent = message;
   marketSettingsMessage.dataset.kind = kind;
   marketSettingsMessage.hidden = !message;
+}
+
+function setAuditMessage(message, kind = "info") {
+  auditMessage.textContent = message;
+  auditMessage.dataset.kind = kind;
+  auditMessage.hidden = !message;
+}
+
+function resetAuditState() {
+  auditLoading = false;
+  auditLoadRequest += 1;
+  auditCache = [];
+  auditCursor = null;
+  auditLoaded = false;
+  auditHaveMore = false;
+  auditSearch.value = "";
+  auditActionFilter.replaceChildren(new Option("All actions", "all"));
+  auditTargetFilter.replaceChildren(new Option("All targets", "all"));
+  refreshAuditButton.disabled = false;
+  loadOlderAuditButton.disabled = false;
 }
 
 function resetMarketSettingsState() {
@@ -1871,6 +1921,190 @@ async function saveMarketSettings(event) {
   }
 }
 
+function formatAuditAction(value) {
+  return typeof value === "string"
+    ? value.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ")
+    : "Unknown action";
+}
+
+function createAuditField(label, value) {
+  const field = document.createElement("div");
+  field.className = "listing-field";
+  const caption = document.createElement("span");
+  caption.className = "report-field-label";
+  caption.textContent = label;
+  const content = document.createElement("strong");
+  content.className = "report-field-value";
+  content.textContent = value;
+  field.append(caption, content);
+  return field;
+}
+
+function createAuditCard(record) {
+  const card = document.createElement("article");
+  card.className = "report-card audit-card";
+
+  const header = document.createElement("div");
+  header.className = "report-card-header";
+  const heading = document.createElement("div");
+  heading.className = "report-card-heading";
+
+  const action = document.createElement("h3");
+  action.textContent = formatAuditAction(record.action);
+  const recordId = document.createElement("p");
+  recordId.className = "report-document-id";
+  recordId.textContent = record.id;
+  heading.append(action, recordId);
+
+  const target = document.createElement("span");
+  target.className = "report-status status-under_review";
+  target.textContent = humanizeReportValue(record.targetType || "unknown");
+  header.append(heading, target);
+
+  const fields = document.createElement("div");
+  fields.className = "report-fields audit-fields";
+  fields.append(
+    createAuditField("Administrator UID", record.adminId || "Not provided"),
+    createAuditField("Target ID", record.targetId || "Not provided"),
+    createAuditField("Action", record.action || "Unknown"),
+    createAuditField("Target type", record.targetType || "Unknown"),
+    createAuditField("Created", formatReportDate(record.createdAt))
+  );
+
+  const reason = document.createElement("section");
+  reason.className = "audit-detail-block";
+  const reasonLabel = document.createElement("span");
+  reasonLabel.className = "report-field-label";
+  reasonLabel.textContent = "Reason";
+  const reasonText = document.createElement("p");
+  reasonText.textContent = typeof record.reason === "string" && record.reason
+    ? record.reason
+    : "No reason recorded.";
+  reason.append(reasonLabel, reasonText);
+
+  const note = document.createElement("details");
+  note.className = "audit-note";
+  const noteSummary = document.createElement("summary");
+  noteSummary.textContent = "View administrator note";
+  const noteText = document.createElement("p");
+  noteText.textContent = typeof record.note === "string" && record.note
+    ? record.note
+    : "No note recorded.";
+  note.append(noteSummary, noteText);
+
+  card.append(header, fields, reason, note);
+  return card;
+}
+
+function updateAuditFilterOptions() {
+  const selectedAction = auditActionFilter.value;
+  const selectedTarget = auditTargetFilter.value;
+  const actions = [...new Set(auditCache.map((record) => record.action).filter((value) => typeof value === "string"))].sort();
+  const targets = [...new Set(auditCache.map((record) => record.targetType).filter((value) => typeof value === "string"))].sort();
+
+  auditActionFilter.replaceChildren(new Option("All actions", "all"));
+  actions.forEach((action) => auditActionFilter.add(new Option(formatAuditAction(action), action)));
+  auditTargetFilter.replaceChildren(new Option("All targets", "all"));
+  targets.forEach((target) => auditTargetFilter.add(new Option(humanizeReportValue(target), target)));
+
+  auditActionFilter.value = actions.includes(selectedAction) ? selectedAction : "all";
+  auditTargetFilter.value = targets.includes(selectedTarget) ? selectedTarget : "all";
+}
+
+function renderAudit() {
+  const search = auditSearch.value.trim().toLowerCase();
+  const action = auditActionFilter.value;
+  const target = auditTargetFilter.value;
+  const visible = auditCache.filter((record) => {
+    const searchText = [
+      record.id,
+      record.adminId,
+      record.action,
+      record.targetType,
+      record.targetId,
+      record.reason,
+      record.note
+    ].filter((value) => typeof value === "string").join(" ").toLowerCase();
+    return (!search || searchText.includes(search)) &&
+      (action === "all" || record.action === action) &&
+      (target === "all" || record.targetType === target);
+  });
+
+  auditList.replaceChildren();
+  visible.forEach((record) => auditList.append(createAuditCard(record)));
+  auditCount.textContent = `Showing ${visible.length} of ${auditCache.length} loaded audit records`;
+  loadOlderAuditButton.hidden = !auditHaveMore;
+
+  if (auditCache.length === 0 && auditLoaded) {
+    setAuditMessage("No administrator audit records were found.", "empty");
+  } else if (auditCache.length > 0 && visible.length === 0) {
+    setAuditMessage("No loaded audit records match these filters. Load older records or adjust your search.", "empty");
+  } else if (visible.length > 0) {
+    setAuditMessage("", "info");
+  }
+}
+
+async function loadAudit(reset = false) {
+  if (!adminAuthorized || !auth?.currentUser || !db || auditLoading) return;
+  if (!reset && !auditCursor) return;
+
+  auditLoading = true;
+  const requestId = ++auditLoadRequest;
+  refreshAuditButton.disabled = true;
+  loadOlderAuditButton.disabled = true;
+  refreshAuditButton.querySelector("span:first-child").textContent = "Loading…";
+  setAuditMessage(reset ? "Loading administrator audit history…" : "Loading older audit records…", "info");
+
+  if (reset) {
+    auditCache = [];
+    auditCursor = null;
+    auditHaveMore = false;
+    auditLoaded = false;
+    renderAudit();
+  }
+
+  try {
+    const constraints = [orderBy("createdAt", "desc"), limit(AUDIT_PAGE_SIZE)];
+    if (!reset && auditCursor) constraints.push(startAfter(auditCursor));
+    const auditQuery = query(collection(db, "adminLogs"), ...constraints);
+    const snapshot = await getDocs(auditQuery);
+
+    if (requestId !== auditLoadRequest || !adminAuthorized) return;
+
+    const page = snapshot.docs.map((document) => ({
+      id: document.id,
+      ...document.data()
+    }));
+
+    auditCache = reset ? page : auditCache.concat(page);
+    if (snapshot.docs.length > 0) auditCursor = snapshot.docs[snapshot.docs.length - 1];
+    auditHaveMore = snapshot.docs.length === AUDIT_PAGE_SIZE;
+    auditLoaded = true;
+    updateAuditFilterOptions();
+    renderAudit();
+
+    setAuditMessage(
+      auditCache.length > 0
+        ? `Loaded ${auditCache.length} audit records. Newest actions appear first.`
+        : "No administrator audit records were found.",
+      auditCache.length > 0 ? "success" : "empty"
+    );
+  } catch (error) {
+    console.error("Admin audit log query failed:", error);
+    const message = error?.code === "permission-denied"
+      ? "Firestore Rules denied the audit query. The signed-in administrator must pass verified-email and admins/{uid} checks."
+      : "Audit history could not be loaded. Check your connection and try Refresh audit log again.";
+    setAuditMessage(message, "error");
+  } finally {
+    if (requestId === auditLoadRequest) {
+      auditLoading = false;
+      refreshAuditButton.disabled = false;
+      loadOlderAuditButton.disabled = false;
+      refreshAuditButton.querySelector("span:first-child").textContent = "Refresh audit log";
+    }
+  }
+}
+
 function setDecisionMessage(message, kind = "error") {
   decisionMessage.textContent = message;
   decisionMessage.dataset.kind = kind;
@@ -2078,6 +2312,11 @@ rejectAppealButton.addEventListener("click", () => {
 });
 supportStatusFilter.addEventListener("change", renderSupport);
 refreshSupportButton.addEventListener("click", () => void loadSupport(true));
+auditSearch.addEventListener("input", renderAudit);
+auditActionFilter.addEventListener("change", renderAudit);
+auditTargetFilter.addEventListener("change", renderAudit);
+refreshAuditButton.addEventListener("click", () => void loadAudit(true));
+loadOlderAuditButton.addEventListener("click", () => void loadAudit(false));
 marketSettingsForm.addEventListener("submit", saveMarketSettings);
 refreshMarketSettingsButton.addEventListener("click", () => {
   if (marketSettingsSaving) return;
@@ -2119,6 +2358,8 @@ openListingsModule.addEventListener("click", () => showDashboardSection("listing
 openStudentsModule.addEventListener("click", () => showDashboardSection("students"));
 openSupportModule.addEventListener("click", () => showDashboardSection("support"));
 openMarketSettingsModule.addEventListener("click", () => showDashboardSection("market-settings"));
+openAuditModule.addEventListener("click", () => showDashboardSection("audit"));
+auditBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 marketSettingsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 supportBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 studentsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
