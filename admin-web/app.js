@@ -1344,6 +1344,7 @@ async function performListingAction(action) {
         ? "The owner already has three open-task slots in use. This task cannot be restored until a slot is available."
         : "The owner already has five active offers. This offer cannot be restored until a slot is available.";
     } else if (error?.message === "PIN_LIMIT_REACHED") {
+      listingPinnedCount = 3;
       message = "Three listings are already pinned across Tasks and Offers. Unpin one before pinning another.";
     }
     setListingActionStatus(message, "error");
