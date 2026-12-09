@@ -66,11 +66,24 @@ The moderation decision increment adds a limited, audited status workflow:
 
 No Firestore Rules, indexes, Android source, or production data are changed by this increment. The deployed project's existing Rules must include the verified-admin report status update and adminLogs create permissions for decisions to succeed.
 
+## Listings — read-only tasks and offers
+
+The Listings workspace:
+
+- Reads the top-level `tasks` and `offers` collections only after the existing verified-email and `admins/{uid}` checks pass.
+- Loads the newest 50 records first and uses document-cursor pagination for older records.
+- Uses only `orderBy(createdAt, desc)` and a page limit for the Firestore request. Status and moderation filters are applied locally to the loaded page, so this view does not require new composite indexes.
+- Displays listing title, document ID, owner display name, category, budget or price type/amount, listing status, moderation state, pin state, report count, creation date, expiry date, and description.
+- Does not read student profiles or email addresses, proposal documents, conversations, or reporter data.
+- Does not change listing status, moderation state, pin state, counters, tasks, offers, student profiles, or admin audit records. It is read-only.
+
+The existing production Rules allow a verified signed-in admin to list tasks and offers through the `marketIsAdmin()` branch. No Rules or index changes are part of this increment.
+
 ## Deployment
 
 - GitHub Pages publishes the `admin-web/` directory using `.github/workflows/deploy-admin-web-pages.yml`.
 - Admin Web URL: https://webster-02.github.io/Superior-Student/
 - The static site uses the existing Firebase Authentication and Firestore project; no custom server or Admin SDK service-account credential is included in the browser.
 - The Web app SDK configuration remains in `firebase-config.public.js`; it contains client app identifiers, not private service-account credentials.
-- The dashboard cards are a navigation shell only. Data queries and administrator mutations will be implemented and tested as separate W8 steps.
+- The Reports and Listings modules are connected. Student management, Support & appeals, Market settings, and Audit log remain navigation placeholders.
 - Firestore Rules, indexes, Android login/session code, chat, Nearby, and production data were not changed by this admin-web foundation.
