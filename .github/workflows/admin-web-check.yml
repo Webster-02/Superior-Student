@@ -165,6 +165,36 @@ jobs:
           grep -q 'REPORT_TRANSITIONS' admin-web/app.js
           grep -q 'id="decision-dialog"' admin-web/index.html
           grep -q 'id="decision-note"' admin-web/index.html
+          grep -q 'id="listing-search"' admin-web/index.html
+          grep -q 'id="listing-quick-filter"' admin-web/index.html
+          grep -q 'id="listing-action-dialog"' admin-web/index.html
+          grep -q 'id="listing-action-message"' admin-web/index.html
+          grep -q 'id="listing-action-buttons"' admin-web/index.html
+          grep -q 'function createListingCard(listing, type)' admin-web/app.js
+          grep -q 'function renderListings()' admin-web/app.js
+          grep -q 'async function performListingAction(action)' admin-web/app.js
+          grep -q 'function getListingActionOptions(listing, type)' admin-web/app.js
+          grep -q 'function listingCounterDelta(listing, type, action)' admin-web/app.js
+          grep -q 'function readPinnedListingCount()' admin-web/app.js
+          grep -q 'const LISTING_PAGE_SIZE = 25' admin-web/app.js
+          grep -q 'listingRemovedWithinRestoreWindow' admin-web/app.js
+          grep -q '30 \* 24 \* 60 \* 60 \* 1000' admin-web/app.js
+          grep -q 'moderation: nextModeration' admin-web/app.js
+          grep -q 'pinned: nextPinned' admin-web/app.js
+          grep -q 'lastAuditLogId: auditRef.id' admin-web/app.js
+          grep -q 'lastAdminNoticeId: noticeRef.id' admin-web/app.js
+          grep -q 'action: auditAction' admin-web/app.js
+          grep -q '"moderate_task"' admin-web/app.js
+          grep -q '"moderate_offer"' admin-web/app.js
+          grep -q 'type: isRemoval ? "removal" : "activity"' admin-web/app.js
+          grep -q 'canAppeal: isRemoval' admin-web/app.js
+          grep -q 'operation: counterDelta < 0 ? "moderate_deactivate" : "moderate_restore"' admin-web/app.js
+          grep -q 'where("pinned", "==", true)' admin-web/app.js
+          grep -q 'if (pinnedCountNow >= 3)' admin-web/app.js
+          grep -q 'startAfter(listingsCursors[type])' admin-web/app.js
+          grep -q 'listingSearch.addEventListener("input", renderListings)' admin-web/app.js
+          grep -q 'listingActionButtons.addEventListener("click"' admin-web/app.js
+          grep -q 'listingsList.addEventListener("click"' admin-web/app.js
           if grep -nE 'setDoc|updateDoc|deleteDoc|addDoc|writeBatch' admin-web/app.js; then
             echo "Use the atomic transaction for report status and audit writes."
             exit 1
