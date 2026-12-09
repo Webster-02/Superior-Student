@@ -2785,10 +2785,33 @@ studentStatusFilter.addEventListener("change", renderStudents);
 studentWarningFilter.addEventListener("change", renderStudents);
 refreshStudentsButton.addEventListener("click", () => void loadStudents(true));
 loadOlderStudentsButton.addEventListener("click", () => void loadStudents(false));
+listingSearch.addEventListener("input", renderListings);
+listingQuickFilter.addEventListener("change", renderListings);
 listingStatusFilter.addEventListener("change", renderListings);
 listingModerationFilter.addEventListener("change", renderListings);
 refreshListingsButton.addEventListener("click", () => void loadListings(true));
 loadOlderListingsButton.addEventListener("click", () => void loadListings(false));
+listingsList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-listing-id][data-listing-type]");
+  if (!button || !listingsList.contains(button)) return;
+  openListingActionDialog(button.dataset.listingId, button.dataset.listingType);
+});
+listingActionButtons.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-listing-action]");
+  if (!button || !listingActionButtons.contains(button) || button.disabled) return;
+  void performListingAction(button.dataset.listingAction);
+});
+closeListingActionButton.addEventListener("click", closeListingActionDialog);
+listingActionDialog.addEventListener("cancel", (event) => {
+  if (listingActionBusy) event.preventDefault();
+});
+listingActionDialog.addEventListener("close", () => {
+  if (listingActionBusy) return;
+  activeListingActionTarget = null;
+  listingActionMessage.value = "";
+  listingActionStatus.textContent = "";
+  listingPinnedCount = null;
+});
 
 sideNav.addEventListener("click", (event) => {
   const navButton = event.target.closest("button[data-section]");
