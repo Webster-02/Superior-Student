@@ -1447,6 +1447,7 @@ async function submitSupportAction(action, message) {
     }
 
     supportDetailDialog.close();
+    activeSupportTicketId = null;
     renderSupport();
     setSupportMessage(
       action === "reply" ? "Reply sent and saved in the administrator audit log."
@@ -1476,7 +1477,10 @@ async function submitSupportAction(action, message) {
     setSupportActionBusy(false);
     if (supportDetailDialog.open) {
       const current = supportCache.find((item) => item.id === activeSupportTicketId);
-      if (current) renderSupportDetail(current);
+      const replies = Array.isArray(current?.replies) ? current.replies : [];
+      if (current && current.type !== "appeal" && current.status !== "resolved" && replies.length >= 20) {
+        sendSupportReplyButton.disabled = true;
+      }
     }
   }
 }
