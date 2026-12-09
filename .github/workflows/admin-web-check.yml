@@ -178,7 +178,7 @@ jobs:
           grep -q 'function readPinnedListingCount()' admin-web/app.js
           grep -q 'const LISTING_PAGE_SIZE = 25' admin-web/app.js
           grep -q 'listingRemovedWithinRestoreWindow' admin-web/app.js
-          grep -q '30 \* 24 \* 60 \* 60 \* 1000' admin-web/app.js
+          grep -Fq '30 * 24 * 60 * 60 * 1000' admin-web/app.js
           grep -q 'moderation: nextModeration' admin-web/app.js
           grep -q 'pinned: nextPinned' admin-web/app.js
           grep -q 'lastAuditLogId: auditRef.id' admin-web/app.js
@@ -188,8 +188,11 @@ jobs:
           grep -q '"moderate_offer"' admin-web/app.js
           grep -q 'type: isRemoval ? "removal" : "activity"' admin-web/app.js
           grep -q 'canAppeal: isRemoval' admin-web/app.js
-          grep -q 'operation: counterDelta < 0 ? "moderate_deactivate" : "moderate_restore"' admin-web/app.js
+          grep -Fq 'operation: counterDeltaForCommit < 0 ? "moderate_deactivate" : "moderate_restore"' admin-web/app.js
           grep -q 'where("pinned", "==", true)' admin-web/app.js
+          grep -q 'where,' admin-web/app.js
+          grep -q 'const plannedCounterDelta = listingCounterDelta(listing, type, action)' admin-web/app.js
+          grep -q 'let counterDeltaForCommit = plannedCounterDelta' admin-web/app.js
           grep -q 'if (pinnedCountNow >= 3)' admin-web/app.js
           grep -q 'startAfter(listingsCursors[type])' admin-web/app.js
           grep -q 'listingSearch.addEventListener("input", renderListings)' admin-web/app.js
