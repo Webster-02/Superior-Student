@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=market-settings-v1" />
+    <link rel="stylesheet" href="./styles.css?v=audit-v1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=market-settings-v1"></script>
+    <script type="module" src="./app.js?v=audit-v1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -83,7 +83,7 @@
             <button class="nav-link nav-button" type="button" id="students-nav" data-section="students" aria-controls="students-panel"><span class="nav-icon">♙</span>Students</button>
             <button class="nav-link nav-button" type="button" id="support-nav" data-section="support" aria-controls="support-panel"><span class="nav-icon">✉</span>Support & appeals</button>
             <button class="nav-link nav-button" type="button" id="market-settings-nav" data-section="market-settings" aria-controls="market-settings-panel"><span class="nav-icon">⚙</span>Market settings</button>
-            <span class="nav-link nav-disabled"><span class="nav-icon">≡</span>Audit log <small>Next</small></span>
+            <button class="nav-link nav-button" type="button" id="audit-nav" data-section="audit" aria-controls="audit-panel"><span class="nav-icon">≡</span>Audit log</button>
           </nav>
           <div class="sidebar-bottom">
             <div class="safe-label"><span class="security-dot"></span>Protected by Firestore Rules</div>
@@ -119,7 +119,7 @@
           <section class="section-heading">
             <div>
               <h2>Management modules</h2>
-              <p>Reports, Listings, Students, Support & Appeals and Market Settings are available. Audit log remains the next module.</p>
+              <p>Reports, Listings, Students, Support & Appeals, Market Settings and Audit Log are available.</p>
             </div>
           </section>
 
@@ -149,16 +149,16 @@
               <div><h3>Market settings</h3><p>Manage announcements, blocked words and ranking weights.</p></div>
               <span class="module-status">Open module →</span>
             </button>
-            <article class="module-card">
+            <button class="module-card module-card-button" id="open-audit-module" type="button">
               <div class="module-icon icon-slate">≡</div>
               <div><h3>Audit history</h3><p>Review immutable records of administrator actions.</p></div>
-              <span class="module-status">Next module</span>
-            </article>
+              <span class="module-status">Open module →</span>
+            </button>
           </section>
 
           <section class="safety-panel">
             <strong>Security boundary</strong>
-            <p>Reports and Support & Appeals support audited actions. Listings and Students provide read-only administration views. Market settings updates are audited; Audit log remains a placeholder.</p>
+            <p>Reports and Support & Appeals support audited actions. Listings and Students provide read-only administration views. Market Settings updates are audited and Audit Log is read-only.</p>
           </section>
           </div>
 
@@ -322,6 +322,59 @@
             <section class="safety-panel reports-safety-panel">
               <strong>Read-only security boundary</strong>
               <p>This view reads only marketProfiles after administrator verification. It does not fetch student names, email addresses, academic IDs, personal profiles, private settings or block lists. No warnings, suspensions, bans or account counters can be changed here.</p>
+            </section>
+          </section>
+
+          <section id="audit-panel" class="audit-panel" hidden aria-labelledby="audit-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">ADMINISTRATION RECORDS</p>
+                <h1 id="audit-title">Audit log</h1>
+              </div>
+              <button id="audit-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Administrator activity history</h2>
+                <p>Review immutable records of Market administration actions, newest first.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <section class="reports-toolbar audit-toolbar" aria-label="Audit filters and refresh">
+              <div class="report-filter">
+                <label for="audit-search">Search loaded records</label>
+                <input id="audit-search" type="search" placeholder="Admin UID, action, target ID…" autocomplete="off" />
+              </div>
+              <div class="report-filter">
+                <label for="audit-action-filter">Action</label>
+                <select id="audit-action-filter">
+                  <option value="all">All actions</option>
+                </select>
+              </div>
+              <div class="report-filter">
+                <label for="audit-target-filter">Target type</label>
+                <select id="audit-target-filter">
+                  <option value="all">All targets</option>
+                </select>
+              </div>
+              <button id="refresh-audit" class="primary-button report-refresh-button" type="button">
+                <span>Refresh audit log</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="audit-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="audit-message" class="reports-message" role="status" aria-live="polite">Open this module to load administrator activity.</p>
+            <div id="audit-list" class="reports-list audit-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-audit" class="secondary-button load-older-button" type="button" hidden>Load older records</button>
+              <span>Audit records are loaded newest first, 50 at a time. Filters and search apply to records already loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Immutable audit boundary</strong>
+              <p>This module reads adminLogs after administrator verification. It does not create, edit or delete audit records, nor does it change the actions or records being reviewed.</p>
             </section>
           </section>
 
