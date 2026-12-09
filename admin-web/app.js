@@ -97,6 +97,7 @@ const closeSupportDetailButton = document.querySelector("#close-support-detail")
 const supportDetailTitle = document.querySelector("#support-detail-title");
 const supportDetailId = document.querySelector("#support-detail-id");
 const supportDetailMeta = document.querySelector("#support-detail-meta");
+const supportOwnerWarning = document.querySelector("#support-owner-warning");
 const supportDetailBody = document.querySelector("#support-detail-body");
 const supportDetailReplies = document.querySelector("#support-detail-replies");
 const supportTicketActions = document.querySelector("#support-ticket-actions");
@@ -1223,8 +1224,14 @@ function renderSupportDetail(ticket) {
 
   const isAppeal = ticket.type === "appeal";
   const isResolved = ticket.status === "resolved";
-  supportTicketActions.hidden = isAppeal || isResolved;
-  appealActions.hidden = !isAppeal || isResolved;
+  const isOwnAdminTicket = Boolean(auth?.currentUser?.uid) &&
+    ticket.userId === auth.currentUser.uid;
+  supportTicketActions.hidden = isAppeal || isResolved || isOwnAdminTicket;
+  appealActions.hidden = !isAppeal || isResolved || isOwnAdminTicket;
+  supportOwnerWarning.hidden = !isOwnAdminTicket;
+  supportOwnerWarning.textContent = isOwnAdminTicket
+    ? "This request belongs to the same account you are using as an administrator. The published Firestore Rules treat this UID as the ticket owner, so administrator reply, resolution and appeal actions are not permitted on your own request. Use a ticket created by a different student account to test admin actions. You can still open and review your own student-side conversation."
+    : "";
   supportAdminReply.value = "";
   appealDecisionNote.value = "";
   supportActionMessage.textContent = "";
@@ -1280,6 +1287,14 @@ async function submitSupportAction(action, message) {
   const initialTicket = supportCache.find((item) => item.id === activeSupportTicketId);
   if (!initialTicket) {
     setSupportActionMessage("This request is no longer available. Refresh the inbox.", "error");
+    return;
+  }
+
+  if (initialTicket.userId === admin.uid) {
+    setSupportActionMessage(
+      "This ticket belongs to your own administrator account. Published Firestore Rules route owner updates through the student branch, so use a different student's ticket for administrator actions.",
+      "error"
+    );
     return;
   }
 
