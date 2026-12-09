@@ -125,11 +125,41 @@ The published Rules select the ticket-owner update path first when `request.auth
 
 The Admin Web now detects tickets where `ticket.userId == auth.currentUser.uid`, leaves them viewable, and hides admin action controls with an explanation. The transaction function also rejects this case before sending any Firestore write. To test admin actions, use a genuine support ticket created by a different student account; do not change production Rules to allow an admin to moderate their own ticket.
 
+## Market Settings — audited configuration
+
+The Market Settings workspace reads the single `config/market` document after the existing verified-email and `admins/{uid}` allowlist check.
+
+Editable settings:
+
+- **Announcement:** text (maximum 500 characters), active flag and optional expiry timestamp.
+- **Blocked words:** one entry per line; blank lines are ignored and duplicate entries are removed on save; maximum 300 entries.
+- **Ranking weights:** Newness, Rating and Match as whole-number percentages from 0 to 100; the three values must add up to exactly 100.
+
+Rules-fixed settings (read-only):
+
+- Open tasks per student: `3`
+- Proposals per day: `10`
+- Proposals per task: `15`
+- Active offers per student: `5`
+- Reports before listing hide: `3`
+
+The published Rules hard-code these five values. The UI does not offer an edit control for them, and each save preserves the full existing `limits` map including unknown nested fields.
+
+Saving uses one Firestore transaction:
+
+- Re-reads `config/market` and checks its `lastAuditLogId` pointer has not changed since the form loaded.
+- Writes exactly the allowed config fields plus a new `lastAuditLogId`.
+- Creates an `adminLogs` document with `action: update_market_config`, `targetType: config`, `targetId: market`, a reason, a summary note and a server timestamp.
+- A Rules rejection of either write fails the whole transaction; no partial configuration save is reported.
+- No automatic default config is created if `config/market` is missing or invalid. The page stops and reports the issue rather than overwriting live settings with fallback defaults.
+
+No Firestore Rules, indexes, Android source or student records are changed by the Admin Web settings module. A successful save intentionally changes the live Market configuration.
+
 ## Deployment
 
 - GitHub Pages publishes the `admin-web/` directory using `.github/workflows/deploy-admin-web-pages.yml`.
 - Admin Web URL: https://webster-02.github.io/Superior-Student/
 - The static site uses the existing Firebase Authentication and Firestore project; no custom server or Admin SDK service-account credential is included in the browser.
 - The Web app SDK configuration remains in `firebase-config.public.js`; it contains client app identifiers, not private service-account credentials.
-- The Reports, Listings, Students and the read-only Support & Appeals module are connected. Market settings and Audit log remain navigation placeholders.
+- Reports, Listings, Students, Support & Appeals and Market Settings are connected. Audit log remains the next module.
 - Firestore Rules, indexes, Android login/session code, chat, Nearby, and production data were not changed by this admin-web foundation.
