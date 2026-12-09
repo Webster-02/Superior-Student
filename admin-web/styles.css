@@ -892,3 +892,13 @@ button { cursor: pointer; }
   .support-detail-meta { grid-template-columns: 1fr; }
 }
 
+.support-owner-warning {
+  margin: 0;
+  border: 1px solid #eadfba;
+  border-radius: 11px;
+  background: #fff8e9;
+  padding: 12px 14px;
+  color: #806128;
+  font-size: 11px;
+  line-height: 1.65;
+}
