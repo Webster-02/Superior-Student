@@ -254,3 +254,6 @@
 - This is an inbox/thread embedded in the Contact Support screen, not a separate standalone activity. It loads when the screen opens and reloads after the student replies; it is not a realtime listener. Reopen Contact Support to fetch a newer admin response.
 - No duplicate student inbox was created and no Android source was changed in this Admin Web increment.
 - Android source reviewed at commit `f9aa773f95e28fce9a73cdf63c2448f0c1d22e93`: `MarketSupportActivity.kt` and `MarketRepository.kt`.
+- Final own-admin ticket guard verification: Admin Web static CI passed (run 48286553429); GitHub Pages deployment succeeded (run 48286553399).
+- The guard is now live: a ticket whose userId matches the signed-in admin UID remains viewable but has its admin mutation panels hidden. The action handler independently rejects that case before opening a transaction.
+- Test the admin workflow using a support ticket created from a different student account. On the student device, open Market → Contact support → Your support requests, then tap the ticket to read the transcript. The student inbox fetches on screen open; leave and reopen Contact support to fetch a new admin reply.
