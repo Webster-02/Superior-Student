@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=reports-nav-2" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js?v=reports-nav-2"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -77,8 +77,8 @@
           </div>
           <div class="sidebar-label">WORKSPACE</div>
           <nav class="side-nav" aria-label="Admin workspace">
-            <a class="nav-link active" href="#overview" id="overview-nav"><span class="nav-icon">⌂</span>Overview</a>
-            <a class="nav-link" href="#reports" id="reports-nav"><span class="nav-icon">⚑</span>Reports</a>
+            <button class="nav-link nav-button active" type="button" id="overview-nav" data-section="overview" aria-controls="overview-content"><span class="nav-icon">⌂</span>Overview</button>
+            <button class="nav-link nav-button" type="button" id="reports-nav" data-section="reports" aria-controls="reports-panel"><span class="nav-icon">⚑</span>Reports</button>
             <span class="nav-link nav-disabled"><span class="nav-icon">▤</span>Listings <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">♙</span>Students <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">✉</span>Support & appeals <small>Next</small></span>
