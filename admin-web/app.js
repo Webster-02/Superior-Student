@@ -516,7 +516,7 @@ async function submitReportDecision(event) {
       });
       transaction.set(noticeRef, {
         type: "activity",
-        title: "Your report was reviewed",
+        title: "Your report status was updated",
         body: `An administrator changed your report status to ${humanizeReportValue(decision.nextStatus)}.`,
         relatedType: "report",
         relatedId: decision.reportId,
