@@ -43,10 +43,24 @@ Open `http://localhost:4173`. Use an existing verified Firebase Authentication a
 
 The browser needs internet access to load the pinned Firebase Web SDK modules. The registered Web app configuration is loaded automatically. If Firebase Authentication returns `auth/unauthorized-domain`, add `localhost` under Authentication → Settings → Authorized domains, then retry the local preview.
 
-## Not included yet
+## Reports & moderation — first increment
 
-- No Firebase Hosting configuration has been added.
-- The Web app SDK configuration is present in `firebase-config.public.js`; this file contains no service-account credentials.
-- Nothing has been deployed to Firebase.
+The Reports page is connected as a **read-only** admin view:
+
+- It loads documents from the top-level `reports` collection after the existing verified-email and `admins/{uid}` checks pass.
+- It orders reports by `createdAt` descending and loads 50 documents per page. **Load older reports** fetches the next page.
+- Status filtering is performed locally across the reports already loaded, so this first page does not require a new composite index.
+- It displays only the report document ID, target type and ID, reporter UID, reason, status, and creation time. It does not read target documents or fetch reporter email addresses.
+- It does not change report status, create audit records, update tasks/offers/profiles, or write anything to Firestore.
+- The existing Firestore Rules and indexes are not changed by this increment.
+
+Other dashboard modules remain placeholders. Moderation decisions and audit logging are intentionally deferred to a separate, tested increment.
+
+## Deployment
+
+- GitHub Pages publishes the `admin-web/` directory using `.github/workflows/deploy-admin-web-pages.yml`.
+- Admin Web URL: https://webster-02.github.io/Superior-Student/
+- The static site uses the existing Firebase Authentication and Firestore project; no custom server or Admin SDK service-account credential is included in the browser.
+- The Web app SDK configuration remains in `firebase-config.public.js`; it contains client app identifiers, not private service-account credentials.
 - The dashboard cards are a navigation shell only. Data queries and administrator mutations will be implemented and tested as separate W8 steps.
 - Firestore Rules, indexes, Android login/session code, chat, Nearby, and production data were not changed by this admin-web foundation.
