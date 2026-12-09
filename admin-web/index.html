@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=moderation-actions-1" />
+    <link rel="stylesheet" href="./styles.css?v=reporter-message-1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=moderation-actions-1"></script>
+    <script type="module" src="./app.js?v=reporter-message-1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -214,8 +214,9 @@
               <p class="eyebrow">MODERATION DECISION</p>
               <h2 id="decision-title">Confirm report decision</h2>
               <p id="decision-summary" class="decision-summary"></p>
-              <label for="decision-note">Reason / admin note <span>Required</span></label>
-              <textarea id="decision-note" rows="4" maxlength="600" minlength="5" required placeholder="Explain the reason for this decision. This will be included in the audit log."></textarea>
+              <label for="decision-note">Message for student <span>Required</span></label>
+              <textarea id="decision-note" rows="4" maxlength="600" minlength="5" required placeholder="Write a clear message for the reporting student. This message will also be saved in the admin audit log."></textarea>
+              <p class="decision-helper">This message will be visible in the student's Notice screen as well as the administrator audit log. Do not enter private or internal-only information.</p>
               <p id="decision-message" class="decision-message" role="status" aria-live="polite"></p>
               <div class="decision-actions">
                 <button id="cancel-decision" class="secondary-button" type="button">Cancel</button>
