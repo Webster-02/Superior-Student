@@ -66,19 +66,27 @@ The moderation decision increment adds a limited, audited status workflow:
 
 No Firestore Rules, indexes, Android source, or production data are changed by this increment. The deployed project's existing Rules must include the verified-admin report status update and adminLogs create permissions for decisions to succeed.
 
-## Listings — read-only tasks and offers
+## Listings — audited moderation and pin management
 
-The Listings workspace:
+The Listings workspace reads the top-level `tasks` and `offers` collections only after verified-email and `admins/{uid}` checks pass.
 
-- Reads the top-level `tasks` and `offers` collections only after the existing verified-email and `admins/{uid}` checks pass.
-- Loads the newest 50 records first and uses document-cursor pagination for older records.
-- Uses only `orderBy(createdAt, desc)` and a page limit for the Firestore request. Status and moderation filters are applied locally to the loaded page, so this view does not require new composite indexes.
-- Displays listing title, document ID, owner display name, category, budget or price type/amount, listing status, moderation state, pin state, report count, creation date, expiry date, and description.
-- Does not read student profiles or email addresses, proposal documents, conversations, or reporter data.
-- Does not change listing status, moderation state, pin state, counters, tasks, offers, student profiles, or admin audit records. It is read-only.
+- Loads 25 newest records per page, using `orderBy(createdAt, desc)` and document-cursor pagination.
+- Tabs separate Tasks and Offers. Search scans loaded listing ID, title, category, description and owner display name. Filters include listing status, moderation status, and quick views for Reported, Under review, Hidden, Pinned and Removed.
+- Cards show title, document ID, owner display name, category, budget or price, status, moderation state, pin state, report count, creation date, expiry date, and description.
+- **Manage listing** opens the moderation dialog. Actions available depend on the record's current status:
+  - **Hide listing**: sets `moderation: hidden`.
+  - **Restore / Approve & publish**: sets `moderation: ok` when the existing Rules permit that transition.
+  - **Delete listing (soft)**: sets `moderation: removed`. No Firestore document is hard-deleted. A removed record can be restored through the Admin UI for 30 days from its latest removal timestamp.
+  - **Pin / Unpin**: sets `pinned` true/false.
+- Every action requires a 5–600 character student-visible message and uses one Firestore transaction. It re-reads the listing and checks that owner, status, moderation and pin state have not changed since the dialog opened.
+- Every transaction updates the listing's moderation/pin fields plus `lastAuditLogId` and `lastAdminNoticeId`, creates the matching `adminLogs` entry (`moderate_task` or `moderate_offer`), and creates an owner Notice (`removal` for hide/soft-remove; `activity` for restore/pin/unpin).
+- When hide/remove deactivates an open task or active offer, the owner's `marketProfiles.openTasks` or `activeOffers` counter is decremented in that same transaction with the appropriate `lastMutation`. Restore increments the counter only when the existing per-student slot limit allows it. Already-released/suspended cases follow the published Rules.
+- The message is included in the student-visible Notice body and the administrator audit note. Internal-only content must not be entered in the message field.
+- **Pin limit:** the UI checks all pinned Tasks and Offers together and blocks a fourth pin, as required by the Market spec. The currently published Firestore Rules do not enforce this cap, so the pin limit is a client-side Admin UI guard, not a server-side Rules guarantee.
+- The page does not read student identity profiles or email addresses, proposals, conversations, private chats or reporter data. It never accesses the existing U2U chat/Nearby engine.
+- Filters and search apply locally to records already loaded; no extra composite index is introduced by this Listings page query.
 
-The existing production Rules allow a verified signed-in admin to list tasks and offers through the `marketIsAdmin()` branch. No Rules or index changes are part of this increment.
-
+The uploaded production Rules were inspected for the task/offer admin update validators, audit/Notice linkage and owner counter transitions. No Firestore Rules or index changes are part of this increment.
 ## Students — read-only marketplace account overview
 
 The Students workspace:
