@@ -68,6 +68,19 @@ jobs:
           grep -q 'studentStatusFilter' admin-web/app.js
           grep -q 'studentWarningFilter' admin-web/app.js
           grep -q 'studentSearch' admin-web/app.js
+          grep -q 'id="support-panel"' admin-web/index.html
+          grep -q 'id="support-nav" data-section="support"' admin-web/index.html
+          grep -q 'id="open-support-module"' admin-web/index.html
+          grep -q 'data-support-type="ticket"' admin-web/index.html
+          grep -q 'data-support-type="appeal"' admin-web/index.html
+          grep -q 'collection(db, "support")' admin-web/app.js
+          grep -q 'orderBy("updatedAt", "desc")' admin-web/app.js
+          grep -Fq 'startAfter(supportCursor)' admin-web/app.js
+          grep -q 'function renderSupport()' admin-web/app.js
+          grep -q 'function createSupportCard(ticket)' admin-web/app.js
+          grep -q 'function loadSupport(reset = false)' admin-web/app.js
+          grep -q 'function selectSupportType(type)' admin-web/app.js
+          grep -q 'ticket.type === "appeal"' admin-web/app.js
           if grep -Fq 'collection(db, "profiles")' admin-web/app.js || grep -Fq 'collection(db, "studentIds")' admin-web/app.js; then
             echo "Student identity profile collections must not be queried by the read-only account module."
             exit 1
