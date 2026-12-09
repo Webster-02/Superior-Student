@@ -1679,6 +1679,9 @@ supportList.addEventListener("click", (event) => {
   openSupportDetail(button.dataset.supportId);
 });
 closeSupportDetailButton.addEventListener("click", closeSupportDetail);
+supportDetailDialog.addEventListener("cancel", (event) => {
+  if (supportActionBusy) event.preventDefault();
+});
 supportDetailDialog.addEventListener("close", () => {
   if (supportActionBusy) return;
   activeSupportTicketId = null;
