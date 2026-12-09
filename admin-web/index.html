@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=audit-v1" />
+    <link rel="stylesheet" href="./styles.css?v=listing-actions-v1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=audit-v1"></script>
+    <script type="module" src="./app.js?v=listing-actions-v1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -233,6 +233,21 @@
 
             <section class="reports-toolbar listings-toolbar" aria-label="Listing filters and refresh">
               <div class="report-filter">
+                <label for="listing-search">Search listings</label>
+                <input id="listing-search" type="search" placeholder="Title, listing ID, owner or category…" autocomplete="off" />
+              </div>
+              <div class="report-filter">
+                <label for="listing-quick-filter">Quick filter</label>
+                <select id="listing-quick-filter">
+                  <option value="all">All listings</option>
+                  <option value="reported">Reported</option>
+                  <option value="under_review">Under review</option>
+                  <option value="hidden">Hidden</option>
+                  <option value="pinned">Pinned</option>
+                  <option value="removed">Removed</option>
+                </select>
+              </div>
+              <div class="report-filter">
                 <label for="listing-status-filter">Listing status</label>
                 <select id="listing-status-filter">
                   <option value="all">All statuses</option>
@@ -258,12 +273,12 @@
             <div id="listings-list" class="reports-list listings-list" aria-live="polite"></div>
             <div class="reports-pagination">
               <button id="load-older-listings" class="secondary-button load-older-button" type="button" hidden>Load older listings</button>
-              <span>Listings are loaded newest first, 50 at a time. Filters apply to records already loaded.</span>
+              <span>Listings are loaded newest first, 25 at a time. Search and filters apply to records already loaded.</span>
             </div>
 
             <section class="safety-panel reports-safety-panel">
-              <strong>Read-only security boundary</strong>
-              <p>This module reads only the tasks and offers collections after admin verification. It does not open student profiles, expose email addresses, change listing status, manage pins, or write to Firestore.</p>
+              <strong>Audited listing moderation</strong>
+              <p>Hide, restore, soft-remove and pin changes update the listing with a matching adminLogs record and student Notice. Hide/restore also adjusts the owner's Market counter when required, all in one transaction. Pinned items are limited to three by the Admin UI; this cap is not enforced by the published Rules.</p>
             </section>
           </section>
 
@@ -537,6 +552,31 @@
               <p>Replies and resolutions update the support ticket, create an administrator audit record and send a student Notice in one atomic transaction. Appeal outcomes use their own audited decision flow. No partial updates are committed.</p>
             </section>
           </section>
+
+          <dialog id="listing-action-dialog" class="listing-action-dialog" aria-labelledby="listing-action-title">
+            <section class="listing-action-content">
+              <header class="listing-action-header">
+                <div>
+                  <p class="eyebrow">LISTING MODERATION</p>
+                  <h2 id="listing-action-title">Manage listing</h2>
+                  <p id="listing-action-id" class="report-document-id"></p>
+                </div>
+                <button id="close-listing-action" class="secondary-button" type="button">Close</button>
+              </header>
+
+              <div id="listing-action-meta" class="support-detail-meta"></div>
+              <p id="listing-action-policy" class="listing-action-policy"></p>
+
+              <section class="listing-action-note">
+                <label for="listing-action-message">Message for listing owner <span>Required</span></label>
+                <textarea id="listing-action-message" rows="4" maxlength="600" placeholder="Explain the moderation action to the listing owner. This message will appear in their Notices."></textarea>
+                <p class="decision-helper">This message is student-visible and is also saved in the administrator audit log. Do not enter internal-only information.</p>
+              </section>
+
+              <div id="listing-action-buttons" class="listing-action-buttons"></div>
+              <p id="listing-action-status" class="decision-message" role="status" aria-live="polite"></p>
+            </section>
+          </dialog>
 
           <dialog id="support-detail-dialog" class="support-detail-dialog" aria-labelledby="support-detail-title">
             <section class="support-detail-content">
