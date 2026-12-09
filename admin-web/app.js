@@ -1185,12 +1185,19 @@ async function performListingAction(action) {
     pinned: listing.pinned === true,
     ownerUid: listingOwnerUid(listing, type)
   };
+  const ownerUid = listingOwnerUid(listing, type);
+  if (typeof ownerUid !== "string" || ownerUid.trim().length === 0) {
+    setListingActionStatus("The listing owner UID is missing. No action was attempted.", "error");
+    return;
+  }
   const targetType = type === "tasks" ? "task" : "offer";
   const plannedCounterDelta = listingCounterDelta(listing, type, action);
   const nextModeration = action === "hide" ? "hidden"
     : action === "remove" ? "removed"
       : action === "restore" ? "ok" : listing.moderation;
-  const nextPinned = action === "pin" ? true : action === "unpin" ? false : expected.pinned;
+  const nextPinned = action === "pin" ? true
+    : action === "unpin" || action === "remove" ? false
+      : expected.pinned;
 
   const actionTitle = action === "hide" ? "Your listing was hidden"
     : action === "remove" ? "Your listing was removed"
