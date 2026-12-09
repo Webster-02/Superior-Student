@@ -239,3 +239,18 @@
 - Final audited Support action verification: Admin Web static CI passed (run 48284972773) and GitHub Pages build/deploy succeeded (run 48284972835).
 - The deployed UI is ready for live testing with the verified admin account. Test a normal ticket reply first, confirm the reply appears in the student's conversation and a `support_reply` Notice is created; then test resolving another open ticket and verify the openSupportTickets counter decrements once. For appeals, verify both the `appeal_result` Notice and the `approve_appeal` or `reject_appeal` adminLog. Do not re-run a decision on a resolved ticket.
 - Static CI confirms the app JavaScript and the transaction field/action contract. A real production transaction has not been run by the assistant; success still depends on the live support ticket and marketProfiles documents satisfying the uploaded Rules and counter invariants.
+## Support action Permission Denied: self-owned admin test ticket — 9 December 2026
+
+- Inspected the user's screenshot and matched the displayed Student UID `nJ8Gc9dDTrUqGfhOzyqFacFxSUx2` to the previously registered Admin allowlist UID.
+- The uploaded production Firestore Rules use a ternary in `match /support/{ticketId}`: when `request.auth.uid == resource.data.userId`, the owner/student update validator is selected first; only a different UID proceeds to `marketIsAdmin() && marketSupportAdminUpdateValid(...)`.
+- The owner branch intentionally keeps status unchanged and permits only the student reply shape (`from == 'user'`, plus replies/updatedAt). It therefore rejects the admin transaction on a ticket owned by the currently signed-in admin account. This is expected security behaviour, not a missing adminLogs/Notice/index issue.
+- Added an Admin Web guard: own-UID support records remain viewable, but reply/resolve/appeal action panels are hidden with a clear explanation. The action method also checks `initialTicket.userId === admin.uid` before any Firestore transaction, preventing an accidental denied write.
+- The correct production admin action test is a genuine support/appeal record created by a different student's UID. No Rules change should be made to allow an admin to moderate their own record.
+
+## Student-side support inbox confirmed — 9 December 2026
+
+- The Android Market `MarketSupportActivity` already includes a `Your support requests` list populated by `MarketRepository.loadMySupportTickets()`.
+- The student can tap a ticket to open a transcript with the original message, every reply with timestamps and sender labels (`You` / `U2U support`), and can send a student reply while the ticket is not resolved using `replyToOwnSupportTicket()`.
+- This is an inbox/thread embedded in the Contact Support screen, not a separate standalone activity. It loads when the screen opens and reloads after the student replies; it is not a realtime listener. Reopen Contact Support to fetch a newer admin response.
+- No duplicate student inbox was created and no Android source was changed in this Admin Web increment.
+- Android source reviewed at commit `f9aa773f95e28fce9a73cdf63c2448f0c1d22e93`: `MarketSupportActivity.kt` and `MarketRepository.kt`.
