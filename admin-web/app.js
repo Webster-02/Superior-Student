@@ -1669,6 +1669,31 @@ listingTabs.forEach((tab) => {
 supportTabs.forEach((tab) => {
   tab.addEventListener("click", () => selectSupportType(tab.dataset.supportType));
 });
+supportList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-support-id]");
+  if (!button || !supportList.contains(button)) return;
+  openSupportDetail(button.dataset.supportId);
+});
+closeSupportDetailButton.addEventListener("click", closeSupportDetail);
+supportDetailDialog.addEventListener("close", () => {
+  if (supportActionBusy) return;
+  activeSupportTicketId = null;
+  supportAdminReply.value = "";
+  appealDecisionNote.value = "";
+  supportActionMessage.textContent = "";
+});
+sendSupportReplyButton.addEventListener("click", () => {
+  void submitSupportAction("reply", supportAdminReply.value);
+});
+resolveSupportTicketButton.addEventListener("click", () => {
+  void submitSupportAction("resolve", supportAdminReply.value);
+});
+approveAppealButton.addEventListener("click", () => {
+  void submitSupportAction("approve_appeal", appealDecisionNote.value);
+});
+rejectAppealButton.addEventListener("click", () => {
+  void submitSupportAction("reject_appeal", appealDecisionNote.value);
+});
 supportStatusFilter.addEventListener("change", renderSupport);
 refreshSupportButton.addEventListener("click", () => void loadSupport(true));
 loadOlderSupportButton.addEventListener("click", () => void loadSupport(false));
