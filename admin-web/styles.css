@@ -573,3 +573,46 @@ button { cursor: pointer; }
   .listing-fields { grid-template-columns: 1fr; }
 }
 
+/* Read-only marketplace Student Accounts workspace */
+.students-panel { min-height: 70vh; }
+.students-toolbar { align-items: end; }
+.students-toolbar .report-filter { min-width: 160px; }
+.students-toolbar .report-filter select,
+.students-toolbar .report-filter input { min-width: 160px; }
+.students-toolbar .report-filter input {
+  width: 100%;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfcf9;
+  padding: 0 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+}
+.students-toolbar .report-filter input:focus {
+  outline: none;
+  border-color: #82976d;
+  box-shadow: 0 0 0 3px rgba(153, 189, 100, .17);
+}
+.student-card { display: grid; gap: 12px; }
+.student-card .report-card-header { margin-bottom: 0; }
+.student-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.student-fields .listing-field { display: grid; gap: 5px; min-width: 0; }
+.student-fields .report-field-value { overflow-wrap: anywhere; }
+.report-status.status-active { border-color: #dbe8d6; background: #f1f8ed; color: #577548; }
+.report-status.status-suspended { border-color: #f0ddbd; background: #fff8e9; color: #8d6729; }
+.report-status.status-banned { border-color: #edd8d4; background: #fff1ef; color: #984d43; }
+@media (max-width: 800px) {
+  .students-toolbar .report-filter,
+  .students-toolbar .report-filter select,
+  .students-toolbar .report-filter input { min-width: 145px; }
+  .student-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .students-toolbar .report-filter,
+  .students-toolbar .report-filter select,
+  .students-toolbar .report-filter input { width: 100%; }
+  .student-fields { grid-template-columns: 1fr; }
+}
+
