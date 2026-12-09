@@ -357,3 +357,130 @@ button { cursor: pointer; }
   .reports-pagination { align-items: flex-start; flex-direction: column; }
 }
 
+/* Audited moderation decisions */
+.report-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 15px;
+  border-top: 1px solid #edf0e9;
+  padding-top: 13px;
+}
+.report-action-button {
+  min-height: 36px;
+  border: 1px solid #d9e4d2;
+  border-radius: 10px;
+  background: #f4f8f0;
+  padding: 0 12px;
+  color: #3f5d37;
+  font-size: 10px;
+  font-weight: 700;
+}
+.report-action-button:hover { background: #eaf3e3; border-color: #bfd2b4; }
+.report-action-muted {
+  border-color: #eadfda;
+  background: #faf4f1;
+  color: #86584f;
+}
+.report-action-muted:hover { background: #f6eae5; border-color: #dfc7bf; }
+.report-action-button:focus-visible,
+.decision-actions button:focus-visible {
+  outline: 3px solid rgba(126, 159, 90, .35);
+  outline-offset: 2px;
+}
+.report-final-note {
+  color: #8b948d;
+  font-size: 9px;
+}
+.decision-dialog {
+  width: min(100% - 28px, 520px);
+  max-width: 520px;
+  max-height: min(90vh, 720px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  padding: 0;
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgba(20, 32, 24, .22);
+}
+.decision-dialog::backdrop {
+  background: rgba(17, 29, 21, .48);
+  backdrop-filter: blur(3px);
+}
+.decision-form { display: grid; gap: 12px; padding: 25px; }
+.decision-form h2 {
+  margin: -4px 0 0;
+  font-family: "Manrope", sans-serif;
+  font-size: 22px;
+  letter-spacing: -.04em;
+}
+.decision-summary {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.decision-form label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.decision-form label span {
+  color: #9a5145;
+  font-size: 9px;
+  font-weight: 600;
+}
+.decision-form textarea {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfcf9;
+  padding: 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.decision-form textarea:focus {
+  outline: none;
+  border-color: #82976d;
+  box-shadow: 0 0 0 3px rgba(153, 189, 100, .17);
+}
+.decision-message {
+  min-height: 16px;
+  margin: -3px 0 0;
+  color: #9b493d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.decision-message[data-kind="info"] { color: #63745d; }
+.decision-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 4px;
+}
+.decision-actions button {
+  width: auto;
+  min-height: 42px;
+  margin: 0;
+  justify-content: center;
+  font-size: 10px;
+}
+.decision-actions button:disabled { cursor: wait; opacity: .6; }
+@media (max-width: 560px) {
+  .report-actions { justify-content: flex-start; }
+  .decision-form { padding: 21px; }
+  .decision-actions { flex-direction: column-reverse; }
+  .decision-actions button { width: 100%; }
+}
+
