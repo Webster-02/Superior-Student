@@ -45,8 +45,16 @@ jobs:
           grep -q 'scrollbar-width: thin' admin-web/styles.css
           grep -q 'collection(db, "reports")' admin-web/app.js
           grep -q 'startAfter' admin-web/app.js
-          if grep -nE 'setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction' admin-web/app.js; then
-            echo "The first Reports increment must remain read-only."
+          grep -q 'runTransaction(db' admin-web/app.js
+          grep -q 'serverTimestamp()' admin-web/app.js
+          grep -q 'transaction.update(reportRef, { status:' admin-web/app.js
+          grep -q 'transaction.set(auditRef' admin-web/app.js
+          grep -q 'collection(db, "adminLogs")' admin-web/app.js
+          grep -q 'REPORT_TRANSITIONS' admin-web/app.js
+          grep -q 'id="decision-dialog"' admin-web/index.html
+          grep -q 'id="decision-note"' admin-web/index.html
+          if grep -nE 'setDoc|updateDoc|deleteDoc|addDoc|writeBatch' admin-web/app.js; then
+            echo "Use the atomic transaction for report status and audit writes."
             exit 1
           fi
 
