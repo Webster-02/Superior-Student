@@ -12,7 +12,7 @@
 - **Unconnected feature screens:** Most of the details/lifecycle/trust-and-safety/settings screens currently display reference examples or validate input without invoking the corresponding repository operation.
 - **Direct writes outside `MarketRepository`:** **0 found** in the Market UI activities scanned. The create-task/create-offer flows call repository methods. UI code does bypass the data layer for some reads, noted below.
 - **Rules compatibility:** No feature was proven fundamentally impossible under the checked-in Rules. The client must comply with the exact per-operation Rules contracts in the “Rules constraints and potential blockers” section; these checks are implementation requirements, not permission to weaken Rules.
-- **Admin site:** No admin web source, admin HTML/JS bundle, `.firebaserc` or Firebase Hosting configuration exists in this branch. Admin repository operations exist, but that does not create a usable admin page or URL.
+- **Admin site:** The W8 foundation now exists under `admin-web/` on `feature/u2u-market-admin-web`: a local-only Firebase email/password sign-in page with verified-email and `admins/{uid}` authorization checks, plus a non-functional dashboard shell. Firebase Hosting is still not configured, no admin read/mutation modules are connected, and no usable hosted admin URL exists.
 
 ## Screen-by-screen wiring matrix
 
@@ -52,8 +52,8 @@ Status meanings: **real** = works from live data or is intentionally static cont
 | 30 My reports | Four hard-coded sample report rows | `MarketQueryBuilders.myReports` | Query must include `reporterId == auth.uid`; status decisions are admin-only and logged | demo |
 | 31 Market settings | Skills/toggles change locally; policy includes reference defaults; no persistence | `updateSkillTags`, `updateSettings`, config cache for announcement/ranking; evaluate matching alerts on app open only (no Cloud Functions) | Self-service fields only on `marketProfiles/{uid}`; status/counters/warnings are not user-editable | demo |
 | 32 Blocked users | Two hard-coded people/IDs; remove only changes preview list | Read `marketProfiles/{uid}.blockedUids`; `blockUser` / `unblockUser` | Self-service update only to allowed `blockedUids`; new Market chat blocked if either user blocks the other | demo |
-| Admin Login | No admin web source or Hosting target exists | Static admin web app + Firebase Auth Google sign-in; validate `admins/{uid}` | `admins/{uid}` may only be created from Firebase Console; all admin operations require verified admin auth | demo / source absent |
-| Admin Dashboard | No page source | Add admin read queries/builders for reports/listings/users/support/config/log metrics | Admin-only query branches; avoid private chat/message collections | demo / source absent |
+| Admin Login | `admin-web/` local sign-in shell; email/password sign-in, emailVerified check, forced token refresh and self-get of `admins/{uid}` | Firebase Web app config; existing Firebase Auth account; current UID allowlist check | `admins/{uid}` may only be created from Firebase Console; `get` is self-only; list/create/update/delete remain denied | implemented — local preview pending Firebase Web app config/admin UID setup |
+| Admin Dashboard | Responsive shell only; module cards are explicitly marked as not connected | Add admin read queries/builders for reports/listings/users/support/config/log metrics in later W8 steps | Admin-only query branches; avoid private chat/message collections | shell only — no live data or mutations |
 | Admin Reports | No page source; repository mutation exists | Admin reports queue query builder + `adminSetReportStatus` | Admin-only list/update; paired `adminLogs` and reporter notice | demo / source absent |
 | Admin Listings | No page source; repository moderation methods exist | Admin task/offer queue query builders + `adminModerateTask` / `adminModerateOffer` | Moderation status/pin only via admin branches; listing counter/notice/log transitions must match Rules | demo / source absent |
 | Admin Users / user detail | No page source; repository warn/suspend/lift operations exist | User-list/detail query builders + `adminWarnUser`, `adminSuspendUser`, `adminLiftSuspension` | Admin listing access only; suspension/ban/hide/counter/notice/log operations must be a Rules-valid batch | demo / source absent |
@@ -167,3 +167,17 @@ The continuation on `codex/marketplace-live-data-audit` replaces the remaining s
 - **W8 limitation:** no admin web app, admin source directory or Hosting configuration exists here. Existing repository admin operations are not an admin panel or a deployable destination; no admin source was invented.
 - **Current verification:** [run #611](https://github.com/Webster-02/Superior-Student/actions/runs/40044769582) passed unit tests, Kotlin compilation, debug APK build, APK verification and artifact upload. It uploaded `superior-student-debug-apk`, artifact ID `12541006449` (41,232,095 bytes). `git diff --check` passes, and source scans found no demo-data copy in runtime Activities or direct Firestore reads in Market Activities/Sheets. A separate local `:app:compileDebugKotlin` attempt cannot run on the installed Android Studio JBR 25.0.3 because Gradle 8.9 fails during configuration; CI uses JDK 17. Device-level checks against live Firebase remain necessary.
 - **Change scope:** no Rules, indexes or tests were modified; no merge or deployment occurred.
+
+
+## W8 Admin Web access foundation — 8 December 2026
+
+The first Admin Web increment is deliberately limited to authentication and authorization:
+
+- Added `admin-web/index.html`, `styles.css` and `app.js` with a responsive sign-in experience and dashboard shell.
+- Firebase Web SDK version is pinned to 11.10.0, matching the repository's current Firebase JS SDK version used by the Rules tests.
+- Sign-in uses an existing Firebase Authentication email/password account. The browser checks `user.emailVerified`, refreshes the ID token, then performs only `getDoc(admins/{uid})`.
+- This matches the current Rules helpers: `marketVerified()` checks `email_verified == true`; `marketIsAdmin()` checks that `admins/{request.auth.uid}` exists. The `admins/{uid}` rule permits only self-get and denies client list/create/update/delete.
+- Admin allowlist records must be provisioned through trusted Firebase Console access. The web UI has no registration and does not grant roles.
+- The six dashboard module tiles are navigation placeholders only. No student data, listing, report, support, configuration or audit-log reads are performed; no Firestore writes are performed.
+- The user registered the Web app in the existing `pachattarpercent` Firebase project and supplied its client SDK configuration. It is loaded by `admin-web/firebase-config.public.js`; the Firebase client configuration contains public project/app identifiers, not Admin SDK credentials. The Admin SDK service-account key must never be placed in this browser app.
+- No `hosting` target was added to `firebase.json`; no deployment or production data/rules/index change occurred.

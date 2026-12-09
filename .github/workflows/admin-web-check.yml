@@ -1,0 +1,139 @@
+name: U2U Market Admin Web Check
+
+on:
+  push:
+    branches:
+      - feature/u2u-market-admin-web
+    paths:
+      - "admin-web/**"
+      - ".gitignore"
+      - ".github/workflows/admin-web-check.yml"
+  pull_request:
+    branches:
+      - codex/marketplace-live-data-audit
+    paths:
+      - "admin-web/**"
+      - ".gitignore"
+      - ".github/workflows/admin-web-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check JavaScript syntax and Admin Web contract
+        run: |
+          set -euxo pipefail
+          node --check admin-web/app.js
+          node --check admin-web/firebase-config.example.js
+          node --check admin-web/firebase-config.public.js
+          test -f admin-web/index.html
+          test -f admin-web/styles.css
+          grep -q 'sideNav.addEventListener("click"' admin-web/app.js
+          grep -q 'scrollbar-width: thin' admin-web/styles.css
+
+          # Reports and audited moderation
+          grep -q 'id="reports-panel"' admin-web/index.html
+          grep -q 'id="reports-nav" data-section="reports"' admin-web/index.html
+          grep -q 'collection(db, "reports")' admin-web/app.js
+          grep -q 'REPORT_TRANSITIONS' admin-web/app.js
+          grep -q 'id="decision-dialog"' admin-web/index.html
+          grep -q 'id="decision-note"' admin-web/index.html
+          grep -Fq 'action: "set_report_status"' admin-web/app.js
+          grep -Fq 'Message from administrator:' admin-web/app.js
+
+          # Listings and moderation actions
+          grep -q 'id="listings-panel"' admin-web/index.html
+          grep -q 'id="listings-nav" data-section="listings"' admin-web/index.html
+          grep -q 'data-listing-type="tasks"' admin-web/index.html
+          grep -q 'data-listing-type="offers"' admin-web/index.html
+          grep -q 'id="listing-search"' admin-web/index.html
+          grep -q 'id="listing-quick-filter"' admin-web/index.html
+          grep -q 'id="listing-action-dialog"' admin-web/index.html
+          grep -q 'id="listing-action-message"' admin-web/index.html
+          grep -q 'id="listing-action-buttons"' admin-web/index.html
+          grep -Fq 'query(collection(db, type)' admin-web/app.js
+          grep -Fq 'const LISTING_PAGE_SIZE = 25' admin-web/app.js
+          grep -Fq 'function renderListings()' admin-web/app.js
+          grep -Fq 'async function performListingAction(action)' admin-web/app.js
+          grep -Fq 'function getListingActionOptions(listing, type)' admin-web/app.js
+          grep -Fq 'function listingCounterDelta(listing, type, action)' admin-web/app.js
+          grep -Fq '30 * 24 * 60 * 60 * 1000' admin-web/app.js
+          grep -Fq 'moderation: nextModeration' admin-web/app.js
+          grep -Fq 'pinned: nextPinned' admin-web/app.js
+          grep -Fq 'action: auditAction' admin-web/app.js
+          grep -Fq '"moderate_task"' admin-web/app.js
+          grep -Fq '"moderate_offer"' admin-web/app.js
+          grep -Fq 'type: isRemoval ? "removal" : "activity"' admin-web/app.js
+          grep -Fq 'canAppeal: isRemoval' admin-web/app.js
+          grep -Fq 'operation: counterDeltaForCommit < 0 ? "moderate_deactivate" : "moderate_restore"' admin-web/app.js
+          grep -Fq 'where("pinned", "==", true)' admin-web/app.js
+          grep -Fq 'if (pinnedCountNow >= 3)' admin-web/app.js
+          grep -Fq 'let counterDeltaForCommit = plannedCounterDelta' admin-web/app.js
+          grep -Fq 'lastAuditLogId: auditRef.id' admin-web/app.js
+          grep -Fq 'lastAdminNoticeId: noticeRef.id' admin-web/app.js
+
+          # Students read-only view
+          grep -q 'id="students-panel"' admin-web/index.html
+          grep -q 'id="students-nav" data-section="students"' admin-web/index.html
+          grep -Fq 'collection(db, "marketProfiles")' admin-web/app.js
+          grep -Fq 'function renderStudents()' admin-web/app.js
+          grep -Fq 'studentWarningFilter' admin-web/app.js
+          grep -Fq 'studentSearch' admin-web/app.js
+          if grep -Fq 'collection(db, "profiles")' admin-web/app.js || grep -Fq 'collection(db, "studentIds")' admin-web/app.js; then
+            echo "Student identity profile collections must not be queried by the Students overview."
+            exit 1
+          fi
+
+          # Support and Appeals
+          grep -q 'id="support-panel"' admin-web/index.html
+          grep -q 'id="support-detail-dialog"' admin-web/index.html
+          grep -Fq 'collection(db, "support")' admin-web/app.js
+          grep -Fq 'async function submitSupportAction(action, message)' admin-web/app.js
+          grep -Fq 'reply_support_ticket' admin-web/app.js
+          grep -Fq 'resolve_support_ticket' admin-web/app.js
+          grep -Fq 'approve_appeal' admin-web/app.js
+          grep -Fq 'reject_appeal' admin-web/app.js
+          grep -Fq 'openSupportTickets: openCount - 1' admin-web/app.js
+          grep -Fq 'ticket.userId === auth.currentUser.uid' admin-web/app.js
+
+          # Market Settings
+          grep -q 'id="market-settings-panel"' admin-web/index.html
+          grep -q 'id="market-settings-form"' admin-web/index.html
+          grep -Fq 'getDoc(doc(db, "config", "market"))' admin-web/app.js
+          grep -Fq 'async function saveMarketSettings(event)' admin-web/app.js
+          grep -Fq 'action: "update_market_config"' admin-web/app.js
+          grep -Fq 'limits: { ...current.limits }' admin-web/app.js
+
+          # Audit Log
+          grep -q 'id="audit-panel"' admin-web/index.html
+          grep -q 'id="audit-nav" data-section="audit"' admin-web/index.html
+          grep -Fq 'collection(db, "adminLogs")' admin-web/app.js
+          grep -Fq 'async function loadAudit(reset = false)' admin-web/app.js
+          grep -Fq 'startAfter(auditCursor)' admin-web/app.js
+
+          # All Firestore writes in the browser use the documented transactions
+          if grep -nE 'setDoc|updateDoc|deleteDoc|addDoc|writeBatch' admin-web/app.js; then
+            echo "Direct Firestore write helpers are not permitted in the Admin Web app."
+            exit 1
+          fi
+
+      - name: Confirm local Firebase config is ignored
+        run: git check-ignore -q admin-web/firebase-config.js
+
+      - name: Check the admin UI includes no Admin SDK credentials
+        run: |
+          if grep -RniE "private_key|client_email|type[[:space:]]*:[[:space:]]*['\"]service_account" admin-web; then
+            echo "A service-account credential pattern must not be included in the browser app."
+            exit 1
+          fi

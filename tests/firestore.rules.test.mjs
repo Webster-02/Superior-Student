@@ -1000,6 +1000,48 @@ describe('additional allowed flows and daily-limit denial coverage', () => {
     await assertFails(updateDoc(doc(user('bob'), 'reports', 'task_some-task_bob'), { status: 'dismissed' }));
     await assertSucceeds(updateDoc(doc(user('admin'), 'reports', 'task_some-task_bob'), { status: 'dismissed' }));
   });
+
+  it('allows an admin report status decision and audit log to commit atomically', async () => {
+    await seed('admins', 'admin', {});
+    await seedProfile('bob');
+    await seed('reports', 'task_some-task_bob', {
+      targetType: 'task',
+      targetId: 'some-task',
+      reporterId: 'bob',
+      reason: 'spam',
+      createdAt: Timestamp.now(),
+      status: 'open',
+    });
+
+    const db = user('admin');
+    const reportRef = doc(db, 'reports', 'task_some-task_bob');
+    const auditRef = doc(db, 'adminLogs', 'report-decision-audit');
+
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+      const reportSnapshot = await transaction.get(reportRef);
+      assert.equal(reportSnapshot.exists(), true);
+      assert.equal(reportSnapshot.data().status, 'open');
+
+      transaction.update(reportRef, { status: 'under_review' });
+      transaction.set(auditRef, {
+        adminId: 'admin',
+        action: 'report_status_changed',
+        targetType: 'task',
+        targetId: 'some-task',
+        reason: 'open -> under_review',
+        note: 'Report ID: task_some-task_bob\\nAdmin note: Reviewed the report.',
+        createdAt: serverTimestamp(),
+      });
+    }));
+
+    await assertSucceeds(getDoc(reportRef).then((snapshot) => {
+      assert.equal(snapshot.data().status, 'under_review');
+    }));
+    await assertSucceeds(getDoc(auditRef).then((snapshot) => {
+      assert.equal(snapshot.data().adminId, 'admin');
+      assert.equal(snapshot.data().action, 'report_status_changed');
+    }));
+  });
 });
 
 describe('review policy regressions: task completion, profile prerequisite, and ratings', () => {

@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f4ee" />
+    <meta name="description" content="Superior Student U2U Market administration." />
+    <title>U2U Market Admin | Superior Student</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./styles.css?v=listing-actions-v2" />
+    <script src="./firebase-config.public.js"></script>
+    <script type="module" src="./app.js?v=listing-actions-v2"></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <main id="login-view" class="auth-view" aria-labelledby="login-title">
+        <section class="auth-card">
+          <div class="brand-row">
+            <div class="brand-mark" aria-hidden="true">S</div>
+            <div>
+              <p class="eyebrow">SUPERIOR STUDENT</p>
+              <p class="brand-name">U2U Market Admin</p>
+            </div>
+          </div>
+
+          <div class="auth-copy">
+            <p class="eyebrow">SECURE ADMIN ACCESS</p>
+            <h1 id="login-title">Welcome back</h1>
+            <p>Sign in with your verified Firebase administrator account to access the Market workspace.</p>
+          </div>
+
+          <div id="setup-notice" class="notice notice-info" hidden>
+            <strong>One-time setup required</strong>
+            <span>Copy <code>firebase-config.example.js</code> to <code>firebase-config.js</code> and add the Web app settings from the existing Firebase project. See the admin-web README.</span>
+          </div>
+
+          <form id="login-form" class="login-form">
+            <label for="email">Admin email</label>
+            <input id="email" name="email" type="email" autocomplete="username" placeholder="name@superior.edu.pk" required />
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+            <button id="login-button" class="primary-button" type="submit">
+              <span>Sign in securely</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </form>
+
+          <p id="auth-message" class="form-message" role="status" aria-live="polite"></p>
+          <div class="security-note">
+            <span class="security-dot" aria-hidden="true"></span>
+            <span>Access is checked against <code>admins/{uid}</code> in Firestore. There is no public registration.</span>
+          </div>
+        </section>
+        <p class="footer-note">Superior University · Student Connect</p>
+      </main>
+
+      <main id="denied-view" class="state-view" hidden>
+        <section class="state-card">
+          <div class="state-icon state-icon-warning" aria-hidden="true">!</div>
+          <p class="eyebrow">ACCESS NOT GRANTED</p>
+          <h1>Administrator access required</h1>
+          <p id="denied-message">This Firebase account is not registered as a Market administrator.</p>
+          <button id="denied-signout" class="secondary-button" type="button">Sign out</button>
+        </section>
+      </main>
+
+      <main id="dashboard-view" class="dashboard" hidden>
+        <aside class="sidebar">
+          <div class="sidebar-brand">
+            <div class="brand-mark" aria-hidden="true">S</div>
+            <div>
+              <p class="eyebrow">SUPERIOR STUDENT</p>
+              <p class="brand-name">Market Admin</p>
+            </div>
+          </div>
+          <div class="sidebar-label">WORKSPACE</div>
+          <nav class="side-nav" aria-label="Admin workspace">
+            <button class="nav-link nav-button active" type="button" id="overview-nav" data-section="overview" aria-controls="overview-content"><span class="nav-icon">⌂</span>Overview</button>
+            <button class="nav-link nav-button" type="button" id="reports-nav" data-section="reports" aria-controls="reports-panel"><span class="nav-icon">⚑</span>Reports</button>
+            <button class="nav-link nav-button" type="button" id="listings-nav" data-section="listings" aria-controls="listings-panel"><span class="nav-icon">▤</span>Listings</button>
+            <button class="nav-link nav-button" type="button" id="students-nav" data-section="students" aria-controls="students-panel"><span class="nav-icon">♙</span>Students</button>
+            <button class="nav-link nav-button" type="button" id="support-nav" data-section="support" aria-controls="support-panel"><span class="nav-icon">✉</span>Support & appeals</button>
+            <button class="nav-link nav-button" type="button" id="market-settings-nav" data-section="market-settings" aria-controls="market-settings-panel"><span class="nav-icon">⚙</span>Market settings</button>
+            <button class="nav-link nav-button" type="button" id="audit-nav" data-section="audit" aria-controls="audit-panel"><span class="nav-icon">≡</span>Audit log</button>
+          </nav>
+          <div class="sidebar-bottom">
+            <div class="safe-label"><span class="security-dot"></span>Protected by Firestore Rules</div>
+            <button id="sidebar-signout" class="signout-button" type="button">↗ <span>Sign out</span></button>
+          </div>
+        </aside>
+
+        <section class="main-panel">
+          <div id="overview-content">
+          <header class="topbar">
+            <div>
+              <p class="eyebrow">ADMINISTRATION</p>
+              <h1>Overview</h1>
+            </div>
+            <div class="admin-chip">
+              <div class="admin-avatar" aria-hidden="true">A</div>
+              <div class="admin-identity">
+                <strong id="admin-email">Verified admin</strong>
+                <span>Administrator</span>
+              </div>
+            </div>
+          </header>
+
+          <section class="welcome-panel">
+            <div>
+              <p class="eyebrow">U2U MARKET WORKSPACE</p>
+              <h2>Admin access verified</h2>
+              <p>Your account passed Firebase email verification and the Firestore administrator allowlist check.</p>
+            </div>
+            <div class="verified-badge"><span>✓</span> Access confirmed</div>
+          </section>
+
+          <section class="section-heading">
+            <div>
+              <h2>Management modules</h2>
+              <p>Reports, Listings, Students, Support & Appeals, Market Settings and Audit Log are available.</p>
+            </div>
+          </section>
+
+          <section class="module-grid" aria-label="Management modules">
+            <button class="module-card module-card-button" id="open-reports-module" type="button">
+              <div class="module-icon icon-rose">⚑</div>
+              <div><h3>Reports & moderation</h3><p>Review student reports and record decisions.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
+            <button class="module-card module-card-button" id="open-listings-module" type="button">
+              <div class="module-icon icon-blue">▤</div>
+              <div><h3>Tasks & offers</h3><p>Browse student listings and review their current status.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
+            <button class="module-card module-card-button" id="open-students-module" type="button">
+              <div class="module-icon icon-violet">♙</div>
+              <div><h3>Student accounts</h3><p>Review marketplace account status, warnings and suspensions.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
+            <button class="module-card module-card-button" id="open-support-module" type="button">
+              <div class="module-icon icon-amber">✉</div>
+              <div><h3>Support & appeals</h3><p>Review student support tickets and submitted appeals.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
+            <button class="module-card module-card-button" id="open-market-settings-module" type="button">
+              <div class="module-icon icon-green">⚙</div>
+              <div><h3>Market settings</h3><p>Manage announcements, blocked words and ranking weights.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
+            <button class="module-card module-card-button" id="open-audit-module" type="button">
+              <div class="module-icon icon-slate">≡</div>
+              <div><h3>Audit history</h3><p>Review immutable records of administrator actions.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
+          </section>
+
+          <section class="safety-panel">
+            <strong>Security boundary</strong>
+            <p>Reports and Support & Appeals support audited actions. Listings and Students provide read-only administration views. Market Settings updates are audited and Audit Log is read-only.</p>
+          </section>
+          </div>
+
+          <section id="reports-panel" class="reports-panel" hidden aria-labelledby="reports-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">MODERATION WORKSPACE</p>
+                <h1 id="reports-title">Reports & moderation</h1>
+              </div>
+              <button id="back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Student reports</h2>
+                <p>Review reports and record status decisions. Every decision requires an audit note.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Admin decisions audited</span>
+            </section>
+
+            <section class="reports-toolbar" aria-label="Report filters and refresh">
+              <div class="report-filter">
+                <label for="report-status-filter">Filter by status</label>
+                <select id="report-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="open">Open</option>
+                  <option value="under_review">Under review</option>
+                  <option value="action_taken">Action taken</option>
+                  <option value="dismissed">Dismissed</option>
+                </select>
+              </div>
+              <button id="refresh-reports" class="primary-button report-refresh-button" type="button">
+                <span>Refresh reports</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="reports-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="reports-message" class="reports-message" role="status" aria-live="polite">Open this module to load the latest reports.</p>
+            <div id="reports-list" class="reports-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-reports" class="secondary-button load-older-button" type="button" hidden>Load older reports</button>
+              <span>Reports are loaded newest first, 50 at a time. Status filtering applies to the reports currently loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Moderation and audit boundary</strong>
+              <p>Only report status can be changed. Each decision and its admin note are written together with an audit record in one atomic Firestore transaction. Original report content and target records are not changed.</p>
+            </section>
+          </section>
+
+          <section id="listings-panel" class="listings-panel" hidden aria-labelledby="listings-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">MARKET WORKSPACE</p>
+                <h1 id="listings-title">Listings</h1>
+              </div>
+              <button id="listings-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Tasks & offers</h2>
+                <p>Browse the latest student listings, including items that are under review, hidden or removed.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <div class="listing-tabs" role="tablist" aria-label="Listing type">
+              <button class="listing-tab active" type="button" role="tab" aria-selected="true" data-listing-type="tasks">Tasks</button>
+              <button class="listing-tab" type="button" role="tab" aria-selected="false" data-listing-type="offers">Offers</button>
+            </div>
+
+            <section class="reports-toolbar listings-toolbar" aria-label="Listing filters and refresh">
+              <div class="report-filter">
+                <label for="listing-search">Search listings</label>
+                <input id="listing-search" type="search" placeholder="Title, listing ID, owner or category…" autocomplete="off" />
+              </div>
+              <div class="report-filter">
+                <label for="listing-quick-filter">Quick filter</label>
+                <select id="listing-quick-filter">
+                  <option value="all">All listings</option>
+                  <option value="reported">Reported</option>
+                  <option value="under_review">Under review</option>
+                  <option value="hidden">Hidden</option>
+                  <option value="pinned">Pinned</option>
+                  <option value="removed">Removed</option>
+                </select>
+              </div>
+              <div class="report-filter">
+                <label for="listing-status-filter">Listing status</label>
+                <select id="listing-status-filter">
+                  <option value="all">All statuses</option>
+                </select>
+              </div>
+              <div class="report-filter">
+                <label for="listing-moderation-filter">Moderation status</label>
+                <select id="listing-moderation-filter">
+                  <option value="all">All moderation states</option>
+                  <option value="ok">OK</option>
+                  <option value="under_review">Under review</option>
+                  <option value="hidden">Hidden</option>
+                  <option value="removed">Removed</option>
+                </select>
+              </div>
+              <button id="refresh-listings" class="primary-button report-refresh-button" type="button">
+                <span>Refresh listings</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="listings-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="listings-message" class="reports-message" role="status" aria-live="polite">Open this module to load tasks.</p>
+            <div id="listings-list" class="reports-list listings-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-listings" class="secondary-button load-older-button" type="button" hidden>Load older listings</button>
+              <span>Listings are loaded newest first, 25 at a time. Search and filters apply to records already loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Audited listing moderation</strong>
+              <p>Hide, restore, soft-remove and pin changes update the listing with a matching adminLogs record and student Notice. Hide/restore also adjusts the owner's Market counter when required, all in one transaction. Pinned items are limited to three by the Admin UI; this cap is not enforced by the published Rules.</p>
+            </section>
+          </section>
+
+          <section id="students-panel" class="students-panel" hidden aria-labelledby="students-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">ACCOUNT WORKSPACE</p>
+                <h1 id="students-title">Students</h1>
+              </div>
+              <button id="students-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Marketplace accounts</h2>
+                <p>Review market account status, warning count, suspension expiry and marketplace activity counters.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <section class="reports-toolbar students-toolbar" aria-label="Student account filters and refresh">
+              <div class="report-filter">
+                <label for="student-search">Search by account UID</label>
+                <input id="student-search" type="search" placeholder="Enter Firebase UID" autocomplete="off" />
+              </div>
+              <div class="report-filter">
+                <label for="student-status-filter">Account status</label>
+                <select id="student-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
+                  <option value="banned">Banned</option>
+                </select>
+              </div>
+              <div class="report-filter">
+                <label for="student-warning-filter">Warnings</label>
+                <select id="student-warning-filter">
+                  <option value="all">All accounts</option>
+                  <option value="with">With warnings</option>
+                  <option value="none">No warnings</option>
+                </select>
+              </div>
+              <button id="refresh-students" class="primary-button report-refresh-button" type="button">
+                <span>Refresh accounts</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="students-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="students-message" class="reports-message" role="status" aria-live="polite">Open this module to load marketplace accounts.</p>
+            <div id="students-list" class="reports-list students-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-students" class="secondary-button load-older-button" type="button" hidden>Load older accounts</button>
+              <span>Accounts are loaded newest-updated first, 50 at a time. Filters apply to the records already loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Read-only security boundary</strong>
+              <p>This view reads only marketProfiles after administrator verification. It does not fetch student names, email addresses, academic IDs, personal profiles, private settings or block lists. No warnings, suspensions, bans or account counters can be changed here.</p>
+            </section>
+          </section>
+
+          <section id="audit-panel" class="audit-panel" hidden aria-labelledby="audit-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">ADMINISTRATION RECORDS</p>
+                <h1 id="audit-title">Audit log</h1>
+              </div>
+              <button id="audit-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Administrator activity history</h2>
+                <p>Review immutable records of Market administration actions, newest first.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <section class="reports-toolbar audit-toolbar" aria-label="Audit filters and refresh">
+              <div class="report-filter">
+                <label for="audit-search">Search loaded records</label>
+                <input id="audit-search" type="search" placeholder="Admin UID, action, target ID…" autocomplete="off" />
+              </div>
+              <div class="report-filter">
+                <label for="audit-action-filter">Action</label>
+                <select id="audit-action-filter">
+                  <option value="all">All actions</option>
+                </select>
+              </div>
+              <div class="report-filter">
+                <label for="audit-target-filter">Target type</label>
+                <select id="audit-target-filter">
+                  <option value="all">All targets</option>
+                </select>
+              </div>
+              <button id="refresh-audit" class="primary-button report-refresh-button" type="button">
+                <span>Refresh audit log</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="audit-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="audit-message" class="reports-message" role="status" aria-live="polite">Open this module to load administrator activity.</p>
+            <div id="audit-list" class="reports-list audit-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-audit" class="secondary-button load-older-button" type="button" hidden>Load older records</button>
+              <span>Audit records are loaded newest first, 50 at a time. Filters and search apply to records already loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Immutable audit boundary</strong>
+              <p>This module reads adminLogs after administrator verification. It does not create, edit or delete audit records, nor does it change the actions or records being reviewed.</p>
+            </section>
+          </section>
+
+          <section id="market-settings-panel" class="market-settings-panel" hidden aria-labelledby="market-settings-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">MARKET CONFIGURATION</p>
+                <h1 id="market-settings-title">Market settings</h1>
+              </div>
+              <button id="market-settings-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Marketplace configuration</h2>
+                <p>Changes are saved with an immutable administrator audit record.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Admin only</span>
+            </section>
+
+            <p id="market-settings-message" class="reports-message" role="status" aria-live="polite">Load the current Market configuration to begin.</p>
+
+            <form id="market-settings-form" class="market-settings-form">
+              <section class="settings-card">
+                <div class="settings-card-heading">
+                  <div>
+                    <h2>Market announcement</h2>
+                    <p>Display a notice to students in the Market.</p>
+                  </div>
+                  <label class="settings-toggle" for="settings-announcement-active">
+                    <input id="settings-announcement-active" type="checkbox" />
+                    <span>Active</span>
+                  </label>
+                </div>
+                <label class="settings-label" for="settings-announcement-text">Announcement text <span>Up to 500 characters</span></label>
+                <textarea id="settings-announcement-text" maxlength="500" rows="4" placeholder="Write an announcement for Market students…"></textarea>
+                <div class="settings-inline-row">
+                  <label class="settings-label" for="settings-announcement-until">Display until <span>Optional</span></label>
+                  <input id="settings-announcement-until" type="datetime-local" />
+                </div>
+                <p class="settings-helper">When no expiry is selected, the active announcement remains until it is switched off or replaced.</p>
+              </section>
+
+              <section class="settings-card">
+                <div class="settings-card-heading">
+                  <div>
+                    <h2>Blocked words</h2>
+                    <p>Words and phrases blocked by the Market content filter.</p>
+                  </div>
+                  <span id="settings-blocked-count" class="settings-count">0 / 300</span>
+                </div>
+                <label class="settings-label" for="settings-blocked-words">One word or phrase per line</label>
+                <textarea id="settings-blocked-words" rows="8" placeholder="Add one blocked word or phrase per line…"></textarea>
+                <p class="settings-helper">Blank lines are ignored. Duplicate entries are removed when saved. Maximum 300 entries.</p>
+              </section>
+
+              <section class="settings-card">
+                <div class="settings-card-heading">
+                  <div>
+                    <h2>Ranking weights</h2>
+                    <p>Control how Market listings are ranked.</p>
+                  </div>
+                  <span id="settings-weight-total" class="settings-count">Total: 0%</span>
+                </div>
+                <div class="settings-weights-grid">
+                  <div class="settings-weight">
+                    <label class="settings-label" for="settings-weight-newness">Newness</label>
+                    <div class="settings-number-wrap"><input id="settings-weight-newness" type="number" min="0" max="100" step="1" required /><span>%</span></div>
+                  </div>
+                  <div class="settings-weight">
+                    <label class="settings-label" for="settings-weight-rating">Rating</label>
+                    <div class="settings-number-wrap"><input id="settings-weight-rating" type="number" min="0" max="100" step="1" required /><span>%</span></div>
+                  </div>
+                  <div class="settings-weight">
+                    <label class="settings-label" for="settings-weight-match">Match</label>
+                    <div class="settings-number-wrap"><input id="settings-weight-match" type="number" min="0" max="100" step="1" required /><span>%</span></div>
+                  </div>
+                </div>
+                <p class="settings-helper">All three values must be whole percentages and add up to exactly 100%.</p>
+              </section>
+
+              <section class="settings-card settings-limits-card">
+                <div class="settings-card-heading">
+                  <div>
+                    <h2>Marketplace limits</h2>
+                    <p>These limits are fixed by the published Firestore security rules and cannot be edited here.</p>
+                  </div>
+                  <span class="settings-lock-label">Locked by Rules</span>
+                </div>
+                <div id="settings-limits-grid" class="settings-limits-grid">
+                  <div class="settings-limit"><span>Open tasks per student</span><strong>3</strong></div>
+                  <div class="settings-limit"><span>Proposals per day</span><strong>10</strong></div>
+                  <div class="settings-limit"><span>Proposals per task</span><strong>15</strong></div>
+                  <div class="settings-limit"><span>Active offers per student</span><strong>5</strong></div>
+                  <div class="settings-limit"><span>Reports before hide</span><strong>3</strong></div>
+                </div>
+              </section>
+
+              <div class="settings-save-row">
+                <button id="refresh-market-settings" class="secondary-button" type="button">Reload current values</button>
+                <button id="save-market-settings" class="primary-button" type="submit" disabled>Save settings & audit</button>
+              </div>
+              <p class="settings-helper">Saving creates one config update and one adminLogs record in the same Firestore transaction. Firestore Rules remain the final authority.</p>
+            </form>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Configuration safety boundary</strong>
+              <p>This page edits only the announcement, blocked words and ranking weights. The five security-enforced marketplace limits remain unchanged. Unknown existing fields inside the limits map are preserved.</p>
+            </section>
+          </section>
+
+          <section id="support-panel" class="support-panel" hidden aria-labelledby="support-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">HELP DESK WORKSPACE</p>
+                <h1 id="support-title">Support & appeals</h1>
+              </div>
+              <button id="support-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Student requests</h2>
+                <p>Review support requests and appeals, including the conversation history.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <div class="support-tabs" role="tablist" aria-label="Support request type">
+              <button class="support-tab active" type="button" role="tab" aria-selected="true" data-support-type="all">All requests</button>
+              <button class="support-tab" type="button" role="tab" aria-selected="false" data-support-type="ticket">Support tickets</button>
+              <button class="support-tab" type="button" role="tab" aria-selected="false" data-support-type="appeal">Appeals</button>
+            </div>
+
+            <section class="reports-toolbar support-toolbar" aria-label="Support filters and refresh">
+              <div class="report-filter">
+                <label for="support-status-filter">Request status</label>
+                <select id="support-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="open">Open</option>
+                  <option value="replied">Replied</option>
+                  <option value="resolved">Resolved</option>
+                </select>
+              </div>
+              <button id="refresh-support" class="primary-button report-refresh-button" type="button">
+                <span>Refresh requests</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="support-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="support-message" class="reports-message" role="status" aria-live="polite">Open this module to load support requests.</p>
+            <div id="support-list" class="reports-list support-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-support" class="secondary-button load-older-button" type="button" hidden>Load older requests</button>
+              <span>Requests are loaded newest-updated first, 50 at a time. Filters apply to records already loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Audited support actions</strong>
+              <p>Replies and resolutions update the support ticket, create an administrator audit record and send a student Notice in one atomic transaction. Appeal outcomes use their own audited decision flow. No partial updates are committed.</p>
+            </section>
+          </section>
+
+          <dialog id="listing-action-dialog" class="listing-action-dialog" aria-labelledby="listing-action-title">
+            <section class="listing-action-content">
+              <header class="listing-action-header">
+                <div>
+                  <p class="eyebrow">LISTING MODERATION</p>
+                  <h2 id="listing-action-title">Manage listing</h2>
+                  <p id="listing-action-id" class="report-document-id"></p>
+                </div>
+                <button id="close-listing-action" class="secondary-button" type="button">Close</button>
+              </header>
+
+              <div id="listing-action-meta" class="support-detail-meta"></div>
+              <p id="listing-action-policy" class="listing-action-policy"></p>
+
+              <section class="listing-action-note">
+                <label for="listing-action-message">Message for listing owner <span>Required</span></label>
+                <textarea id="listing-action-message" rows="4" maxlength="600" placeholder="Explain the moderation action to the listing owner. This message will appear in their Notices."></textarea>
+                <p class="decision-helper">This message is student-visible and is also saved in the administrator audit log. Do not enter internal-only information.</p>
+              </section>
+
+              <div id="listing-action-buttons" class="listing-action-buttons"></div>
+              <p id="listing-action-status" class="decision-message" role="status" aria-live="polite"></p>
+            </section>
+          </dialog>
+
+          <dialog id="support-detail-dialog" class="support-detail-dialog" aria-labelledby="support-detail-title">
+            <section class="support-detail-content">
+              <header class="support-detail-header">
+                <div>
+                  <p class="eyebrow">SUPPORT REQUEST DETAILS</p>
+                  <h2 id="support-detail-title">Support request</h2>
+                  <p id="support-detail-id" class="report-document-id"></p>
+                </div>
+                <button id="close-support-detail" class="secondary-button" type="button">Close</button>
+              </header>
+
+              <div id="support-detail-meta" class="support-detail-meta"></div>
+              <p id="support-owner-warning" class="support-owner-warning" hidden role="status"></p>
+
+              <section class="support-detail-message">
+                <span class="report-field-label">Original student message</span>
+                <p id="support-detail-body"></p>
+              </section>
+
+              <section class="support-detail-conversation">
+                <h3>Conversation history</h3>
+                <div id="support-detail-replies" class="support-replies"></div>
+              </section>
+
+              <section id="support-ticket-actions" class="support-action-section" hidden>
+                <h3>Reply to student</h3>
+                <p>Your reply will appear in the student's support conversation and Notice screen.</p>
+                <label for="support-admin-reply">Reply message</label>
+                <textarea id="support-admin-reply" rows="4" maxlength="1000" placeholder="Write a helpful response to the student."></textarea>
+                <div class="support-action-buttons">
+                  <button id="send-support-reply" class="primary-button" type="button">Send reply</button>
+                  <button id="resolve-support-ticket" class="secondary-button" type="button">Resolve ticket</button>
+                </div>
+                <p id="support-reply-hint" class="decision-helper"></p>
+              </section>
+
+              <section id="appeal-actions" class="support-action-section" hidden>
+                <h3>Appeal decision</h3>
+                <p>The decision message is sent to the student and saved in the audit log.</p>
+                <label for="appeal-decision-note">Decision message</label>
+                <textarea id="appeal-decision-note" rows="4" maxlength="1000" placeholder="Explain the appeal decision to the student."></textarea>
+                <div class="support-action-buttons">
+                  <button id="approve-appeal" class="primary-button" type="button">Approve appeal</button>
+                  <button id="reject-appeal" class="secondary-button support-reject-button" type="button">Reject appeal</button>
+                </div>
+              </section>
+
+              <p id="support-action-message" class="decision-message" role="status" aria-live="polite"></p>
+            </section>
+          </dialog>
+
+          <dialog id="decision-dialog" class="decision-dialog" aria-labelledby="decision-title">
+            <form id="decision-form" class="decision-form">
+              <p class="eyebrow">MODERATION DECISION</p>
+              <h2 id="decision-title">Confirm report decision</h2>
+              <p id="decision-summary" class="decision-summary"></p>
+              <label for="decision-note">Message for student <span>Required</span></label>
+              <textarea id="decision-note" rows="4" maxlength="600" minlength="5" required placeholder="Write a clear message for the reporting student. This message will also be saved in the admin audit log."></textarea>
+              <p class="decision-helper">This message will be visible in the student's Notice screen as well as the administrator audit log. Do not enter private or internal-only information.</p>
+              <p id="decision-message" class="decision-message" role="status" aria-live="polite"></p>
+              <div class="decision-actions">
+                <button id="cancel-decision" class="secondary-button" type="button">Cancel</button>
+                <button id="confirm-decision" class="primary-button" type="submit">Confirm decision</button>
+              </div>
+            </form>
+          </dialog>
+
+          <footer class="dashboard-footer">Superior Student · U2U Market Admin <span id="admin-uid"></span></footer>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
