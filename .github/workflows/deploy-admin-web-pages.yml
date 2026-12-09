@@ -44,6 +44,7 @@ jobs:
       - name: Upload Admin Web site
         uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-admin-web-${{ github.run_id }}-${{ github.run_attempt }}
           path: admin-web
 
   deploy:
@@ -56,3 +57,5 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-admin-web-${{ github.run_id }}-${{ github.run_attempt }}
