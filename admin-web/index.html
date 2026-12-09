@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=students-readonly-2" />
+    <link rel="stylesheet" href="./styles.css?v=support-readonly-1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=students-readonly-2"></script>
+    <script type="module" src="./app.js?v=support-readonly-1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -81,7 +81,7 @@
             <button class="nav-link nav-button" type="button" id="reports-nav" data-section="reports" aria-controls="reports-panel"><span class="nav-icon">⚑</span>Reports</button>
             <button class="nav-link nav-button" type="button" id="listings-nav" data-section="listings" aria-controls="listings-panel"><span class="nav-icon">▤</span>Listings</button>
             <button class="nav-link nav-button" type="button" id="students-nav" data-section="students" aria-controls="students-panel"><span class="nav-icon">♙</span>Students</button>
-            <span class="nav-link nav-disabled"><span class="nav-icon">✉</span>Support & appeals <small>Next</small></span>
+            <button class="nav-link nav-button" type="button" id="support-nav" data-section="support" aria-controls="support-panel"><span class="nav-icon">✉</span>Support & appeals</button>
             <span class="nav-link nav-disabled"><span class="nav-icon">⚙</span>Market settings <small>Next</small></span>
             <span class="nav-link nav-disabled"><span class="nav-icon">≡</span>Audit log <small>Next</small></span>
           </nav>
@@ -119,7 +119,7 @@
           <section class="section-heading">
             <div>
               <h2>Management modules</h2>
-              <p>Reports, read-only Listings and read-only Student Accounts are available. Other administration modules will be added in separate tested steps.</p>
+              <p>Reports, Listings, Students and read-only Support & Appeals are available. Other administration modules will be added in separate tested steps.</p>
             </div>
           </section>
 
@@ -139,11 +139,11 @@
               <div><h3>Student accounts</h3><p>Review marketplace account status, warnings and suspensions.</p></div>
               <span class="module-status">Open module →</span>
             </button>
-            <article class="module-card">
+            <button class="module-card module-card-button" id="open-support-module" type="button">
               <div class="module-icon icon-amber">✉</div>
-              <div><h3>Support & appeals</h3><p>Respond to tickets and record appeal decisions.</p></div>
-              <span class="module-status">Next module</span>
-            </article>
+              <div><h3>Support & appeals</h3><p>Review student support tickets and submitted appeals.</p></div>
+              <span class="module-status">Open module →</span>
+            </button>
             <article class="module-card">
               <div class="module-icon icon-green">⚙</div>
               <div><h3>Market settings</h3><p>Manage announcements, blocked words and ranking weights.</p></div>
@@ -158,7 +158,7 @@
 
           <section class="safety-panel">
             <strong>Security boundary</strong>
-            <p>Reports supports audited decisions. Listings and Students provide read-only marketplace administration views. Support & appeals, Market settings and Audit log remain placeholders.</p>
+            <p>Reports supports audited decisions. Listings, Students and Support & Appeals provide read-only administration views. Market settings and Audit log remain placeholders.</p>
           </section>
           </div>
 
@@ -322,6 +322,58 @@
             <section class="safety-panel reports-safety-panel">
               <strong>Read-only security boundary</strong>
               <p>This view reads only marketProfiles after administrator verification. It does not fetch student names, email addresses, academic IDs, personal profiles, private settings or block lists. No warnings, suspensions, bans or account counters can be changed here.</p>
+            </section>
+          </section>
+
+          <section id="support-panel" class="support-panel" hidden aria-labelledby="support-title">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">HELP DESK WORKSPACE</p>
+                <h1 id="support-title">Support & appeals</h1>
+              </div>
+              <button id="support-back-to-overview" class="secondary-button report-back-button" type="button">← Overview</button>
+            </header>
+
+            <section class="reports-intro">
+              <div>
+                <h2>Student requests</h2>
+                <p>Review support requests and appeals, including the conversation history.</p>
+              </div>
+              <span class="read-only-label"><span class="security-dot"></span>Read only</span>
+            </section>
+
+            <div class="support-tabs" role="tablist" aria-label="Support request type">
+              <button class="support-tab active" type="button" role="tab" aria-selected="true" data-support-type="all">All requests</button>
+              <button class="support-tab" type="button" role="tab" aria-selected="false" data-support-type="ticket">Support tickets</button>
+              <button class="support-tab" type="button" role="tab" aria-selected="false" data-support-type="appeal">Appeals</button>
+            </div>
+
+            <section class="reports-toolbar support-toolbar" aria-label="Support filters and refresh">
+              <div class="report-filter">
+                <label for="support-status-filter">Request status</label>
+                <select id="support-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="open">Open</option>
+                  <option value="replied">Replied</option>
+                  <option value="resolved">Resolved</option>
+                </select>
+              </div>
+              <button id="refresh-support" class="primary-button report-refresh-button" type="button">
+                <span>Refresh requests</span><span aria-hidden="true">↻</span>
+              </button>
+              <span id="support-count" class="reports-count" aria-live="polite">Not loaded yet</span>
+            </section>
+
+            <p id="support-message" class="reports-message" role="status" aria-live="polite">Open this module to load support requests.</p>
+            <div id="support-list" class="reports-list support-list" aria-live="polite"></div>
+            <div class="reports-pagination">
+              <button id="load-older-support" class="secondary-button load-older-button" type="button" hidden>Load older requests</button>
+              <span>Requests are loaded newest-updated first, 50 at a time. Filters apply to records already loaded.</span>
+            </div>
+
+            <section class="safety-panel reports-safety-panel">
+              <strong>Read-only security boundary</strong>
+              <p>This view reads only the support collection after admin verification. It does not send replies, resolve tickets, decide appeals, update notices or create audit records.</p>
             </section>
           </section>
 
