@@ -14,6 +14,8 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
+  serverTimestamp,
   startAfter
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
@@ -46,8 +48,23 @@ const loadOlderReportsButton = document.querySelector("#load-older-reports");
 const reportsCount = document.querySelector("#reports-count");
 const reportsMessage = document.querySelector("#reports-message");
 const reportsList = document.querySelector("#reports-list");
+const decisionDialog = document.querySelector("#decision-dialog");
+const decisionForm = document.querySelector("#decision-form");
+const decisionTitle = document.querySelector("#decision-title");
+const decisionSummary = document.querySelector("#decision-summary");
+const decisionNote = document.querySelector("#decision-note");
+const decisionMessage = document.querySelector("#decision-message");
+const confirmDecisionButton = document.querySelector("#confirm-decision");
+const cancelDecisionButton = document.querySelector("#cancel-decision");
 
 const REPORT_PAGE_SIZE = 50;
+const REPORT_TRANSITIONS = {
+  open: [{ status: "under_review", label: "Start review" }],
+  under_review: [
+    { status: "action_taken", label: "Mark action taken" },
+    { status: "dismissed", label: "Dismiss report" }
+  ]
+};
 const REPORT_REASONS = {
   graded_work: "Graded work",
   scam: "Scam",
@@ -68,6 +85,8 @@ let reportsLoadRequest = 0;
 let reportsCursor = null;
 let reportsHaveMore = false;
 let reportsCache = [];
+let pendingDecision = null;
+let decisionSubmitting = false;
 
 function showView(view) {
   loginView.hidden = view !== "login";
@@ -233,6 +252,70 @@ function createReportField(label, value, extraClass = "") {
   return field;
 }
 
+function getAvailableReportDecisions(report) {
+  return REPORT_TRANSITIONS[report.status] || [];
+}
+
+function openDecisionDialog(reportId, nextStatus) {
+  if (!adminAuthorized || !decisionDialog || typeof decisionDialog.showModal !== "function") {
+    setReportsMessage("The moderation dialog is unavailable in this browser. Refresh and try again.", "error");
+    return;
+  }
+
+  const report = reportsCache.find((item) => item.id === reportId);
+  const transition = report && getAvailableReportDecisions(report).find((item) => item.status === nextStatus);
+  if (!report || !transition) {
+    setReportsMessage("This report has already moved to another status. Refresh reports before deciding.", "error");
+    return;
+  }
+
+  pendingDecision = {
+    reportId,
+    expectedStatus: report.status,
+    nextStatus
+  };
+
+  decisionTitle.textContent = transition.label;
+  decisionSummary.textContent =
+    `Change ${humanizeReportValue(report.targetType)} report ${report.id} from ${humanizeReportValue(report.status)} to ${humanizeReportValue(nextStatus)}? Your note will be saved in the administrator audit log.`;
+  decisionNote.value = "";
+  decisionMessage.textContent = "";
+  decisionMessage.dataset.kind = "info";
+  confirmDecisionButton.disabled = false;
+  cancelDecisionButton.disabled = false;
+  confirmDecisionButton.textContent = "Confirm decision";
+  decisionDialog.showModal();
+  decisionNote.focus();
+}
+
+function createReportDecisionActions(report) {
+  const actions = document.createElement("div");
+  actions.className = "report-actions";
+
+  const decisions = getAvailableReportDecisions(report);
+  if (decisions.length === 0) {
+    const closed = document.createElement("span");
+    closed.className = "report-final-note";
+    closed.textContent = "No further status changes available";
+    actions.append(closed);
+    return actions;
+  }
+
+  decisions.forEach((decision) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = decision.status === "dismissed"
+      ? "report-action-button report-action-muted"
+      : "report-action-button";
+    button.textContent = decision.label;
+    button.dataset.reportId = report.id;
+    button.dataset.decisionStatus = decision.status;
+    actions.append(button);
+  });
+
+  return actions;
+}
+
 function createReportCard(report) {
   const card = document.createElement("article");
   card.className = "report-card";
@@ -266,7 +349,7 @@ function createReportCard(report) {
     createReportField("Submitted", formatReportDate(report.createdAt))
   );
 
-  card.append(header, details);
+  card.append(header, details, createReportDecisionActions(report));
   return card;
 }
 
@@ -352,6 +435,108 @@ async function loadReports(reset = false) {
   }
 }
 
+function setDecisionMessage(message, kind = "error") {
+  decisionMessage.textContent = message;
+  decisionMessage.dataset.kind = kind;
+}
+
+async function submitReportDecision(event) {
+  event.preventDefault();
+  if (decisionSubmitting || !pendingDecision) return;
+
+  const admin = auth?.currentUser;
+  if (!adminAuthorized || !admin || !admin.emailVerified || !db) {
+    setDecisionMessage("Administrator verification is no longer active. Sign in again before deciding.", "error");
+    return;
+  }
+
+  const note = decisionNote.value.trim();
+  if (note.length < 5 || note.length > 600) {
+    setDecisionMessage("Enter an audit note between 5 and 600 characters.", "error");
+    decisionNote.focus();
+    return;
+  }
+
+  const decision = { ...pendingDecision };
+  decisionSubmitting = true;
+  decisionNote.disabled = true;
+  cancelDecisionButton.disabled = true;
+  confirmDecisionButton.disabled = true;
+  confirmDecisionButton.textContent = "Saving decision…";
+  setDecisionMessage("Saving the status change and audit record together…", "info");
+
+  try {
+    await admin.getIdToken(true);
+
+    const reportRef = doc(db, "reports", decision.reportId);
+    const auditRef = doc(collection(db, "adminLogs"));
+
+    await runTransaction(db, async (transaction) => {
+      const reportSnapshot = await transaction.get(reportRef);
+      if (!reportSnapshot.exists()) {
+        throw new Error("REPORT_NOT_FOUND");
+      }
+
+      const currentReport = reportSnapshot.data();
+      if (currentReport.status !== decision.expectedStatus) {
+        throw new Error("REPORT_STATUS_CHANGED");
+      }
+
+      const allowedTransition = (REPORT_TRANSITIONS[currentReport.status] || [])
+        .some((item) => item.status === decision.nextStatus);
+      if (!allowedTransition) {
+        throw new Error("REPORT_TRANSITION_NOT_ALLOWED");
+      }
+
+      if (
+        typeof currentReport.targetType !== "string" ||
+        typeof currentReport.targetId !== "string" ||
+        currentReport.targetId.length > 150
+      ) {
+        throw new Error("REPORT_TARGET_INVALID");
+      }
+
+      transaction.update(reportRef, { status: decision.nextStatus });
+      transaction.set(auditRef, {
+        adminId: admin.uid,
+        action: "report_status_changed",
+        targetType: currentReport.targetType,
+        targetId: currentReport.targetId,
+        reason: `${currentReport.status} -> ${decision.nextStatus}`,
+        note: `Report ID: ${decision.reportId}\nAdmin note: ${note}`,
+        createdAt: serverTimestamp()
+      });
+    });
+
+    const cachedReport = reportsCache.find((item) => item.id === decision.reportId);
+    if (cachedReport) cachedReport.status = decision.nextStatus;
+    renderReports();
+    decisionDialog.close();
+    setReportsMessage("Decision saved and administrator audit record created.", "success");
+  } catch (error) {
+    console.error("Report moderation decision failed:", error);
+    let message = "The decision could not be saved. No partial change was committed. Refresh reports and try again.";
+    if (error?.code === "permission-denied") {
+      message = "Firestore Rules rejected the status change or audit record. No partial change was committed. Confirm the live rules permit verified admins to update report status and create adminLogs records.";
+    } else if (error?.message === "REPORT_NOT_FOUND") {
+      message = "This report no longer exists. Refresh the report list.";
+    } else if (error?.message === "REPORT_STATUS_CHANGED") {
+      message = "Another administrator changed this report first. Refresh the report list before deciding.";
+    } else if (error?.message === "REPORT_TRANSITION_NOT_ALLOWED") {
+      message = "This status transition is not available. Refresh reports and review the current status.";
+    } else if (error?.message === "REPORT_TARGET_INVALID") {
+      message = "The report target details are invalid, so the decision was not recorded.";
+    }
+    setDecisionMessage(message, "error");
+  } finally {
+    decisionSubmitting = false;
+    decisionNote.disabled = false;
+    cancelDecisionButton.disabled = false;
+    confirmDecisionButton.disabled = false;
+    confirmDecisionButton.textContent = "Confirm decision";
+  }
+}
+
 if (!hasFirebaseConfig) {
   setupNotice.hidden = false;
   setAuthMessage("Firebase Web app configuration is not set up yet.");
@@ -411,6 +596,22 @@ sideNav.addEventListener("click", (event) => {
 openReportsModule.addEventListener("click", () => showDashboardSection("reports"));
 backToOverview.addEventListener("click", () => showDashboardSection("overview"));
 reportStatusFilter.addEventListener("change", renderReports);
+reportsList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-report-id][data-decision-status]");
+  if (!button || !reportsList.contains(button)) return;
+  openDecisionDialog(button.dataset.reportId, button.dataset.decisionStatus);
+});
+decisionForm.addEventListener("submit", submitReportDecision);
+cancelDecisionButton.addEventListener("click", () => decisionDialog.close());
+decisionDialog.addEventListener("close", () => {
+  pendingDecision = null;
+  decisionForm.reset();
+  decisionNote.disabled = false;
+  cancelDecisionButton.disabled = false;
+  confirmDecisionButton.disabled = false;
+  confirmDecisionButton.textContent = "Confirm decision";
+  decisionMessage.textContent = "";
+});
 refreshReportsButton.addEventListener("click", () => void loadReports(true));
 loadOlderReportsButton.addEventListener("click", () => void loadReports(false));
 
