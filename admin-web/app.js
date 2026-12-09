@@ -17,7 +17,8 @@ import {
   runTransaction,
   serverTimestamp,
   startAfter,
-  Timestamp
+  Timestamp,
+  where
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const firebaseConfig = window.SUPERIOR_FIREBASE_CONFIG ?? {};
@@ -78,6 +79,8 @@ const decisionMessage = document.querySelector("#decision-message");
 const confirmDecisionButton = document.querySelector("#confirm-decision");
 const cancelDecisionButton = document.querySelector("#cancel-decision");
 const listingTabs = [...document.querySelectorAll("[data-listing-type]")];
+const listingSearch = document.querySelector("#listing-search");
+const listingQuickFilter = document.querySelector("#listing-quick-filter");
 const listingStatusFilter = document.querySelector("#listing-status-filter");
 const listingModerationFilter = document.querySelector("#listing-moderation-filter");
 const refreshListingsButton = document.querySelector("#refresh-listings");
@@ -85,6 +88,15 @@ const loadOlderListingsButton = document.querySelector("#load-older-listings");
 const listingsCount = document.querySelector("#listings-count");
 const listingsMessage = document.querySelector("#listings-message");
 const listingsList = document.querySelector("#listings-list");
+const listingActionDialog = document.querySelector("#listing-action-dialog");
+const closeListingActionButton = document.querySelector("#close-listing-action");
+const listingActionTitle = document.querySelector("#listing-action-title");
+const listingActionId = document.querySelector("#listing-action-id");
+const listingActionMeta = document.querySelector("#listing-action-meta");
+const listingActionPolicy = document.querySelector("#listing-action-policy");
+const listingActionMessage = document.querySelector("#listing-action-message");
+const listingActionButtons = document.querySelector("#listing-action-buttons");
+const listingActionStatus = document.querySelector("#listing-action-status");
 const studentSearch = document.querySelector("#student-search");
 const studentStatusFilter = document.querySelector("#student-status-filter");
 const studentWarningFilter = document.querySelector("#student-warning-filter");
@@ -142,7 +154,7 @@ const auditMessage = document.querySelector("#audit-message");
 const auditList = document.querySelector("#audit-list");
 
 const REPORT_PAGE_SIZE = 50;
-const LISTING_PAGE_SIZE = 50;
+const LISTING_PAGE_SIZE = 25;
 const STUDENT_PAGE_SIZE = 50;
 const SUPPORT_PAGE_SIZE = 50;
 const AUDIT_PAGE_SIZE = 50;
@@ -176,6 +188,9 @@ let reportsCache = [];
 let activeListingType = "tasks";
 let listingsLoading = false;
 let listingsLoadRequest = 0;
+let activeListingActionTarget = null;
+let listingActionBusy = false;
+let listingPinnedCount = null;
 const listingsCache = { tasks: [], offers: [] };
 const listingsCursors = { tasks: null, offers: null };
 const listingsLoaded = { tasks: false, offers: false };
@@ -820,7 +835,17 @@ function createListingCard(listing, type) {
     createListingField("Expires", formatReportDate(listing.expiresAt))
   );
 
-  card.append(header, chips, description, fields);
+  const actions = document.createElement("div");
+  actions.className = "listing-card-actions";
+  const manageButton = document.createElement("button");
+  manageButton.type = "button";
+  manageButton.className = "primary-button listing-manage-button";
+  manageButton.dataset.listingType = type;
+  manageButton.dataset.listingId = listing.id;
+  manageButton.textContent = "Manage listing";
+  actions.append(manageButton);
+
+  card.append(header, chips, description, fields, actions);
   return card;
 }
 
@@ -828,10 +853,23 @@ function renderListings() {
   const records = listingsCache[activeListingType];
   const selectedStatus = listingStatusFilter.value;
   const selectedModeration = listingModerationFilter.value;
-  const visible = records.filter((listing) =>
-    (selectedStatus === "all" || listing.status === selectedStatus) &&
-    (selectedModeration === "all" || listing.moderation === selectedModeration)
-  );
+  const selectedQuick = listingQuickFilter.value;
+  const search = listingSearch.value.trim().toLowerCase();
+  const visible = records.filter((listing) => {
+    const owner = activeListingType === "tasks" ? listing.posterName : listing.sellerName;
+    const searchText = [listing.id, listing.title, listing.category, listing.description, owner]
+      .filter((value) => typeof value === "string")
+      .join(" ").toLowerCase();
+    return (!search || searchText.includes(search)) &&
+      (selectedStatus === "all" || listing.status === selectedStatus) &&
+      (selectedModeration === "all" || listing.moderation === selectedModeration) &&
+      (selectedQuick === "all" ||
+        (selectedQuick === "reported" && Number(listing.reportCount) > 0) ||
+        (selectedQuick === "under_review" && listing.moderation === "under_review") ||
+        (selectedQuick === "hidden" && listing.moderation === "hidden") ||
+        (selectedQuick === "pinned" && listing.pinned === true) ||
+        (selectedQuick === "removed" && listing.moderation === "removed"));
+  });
 
   listingsList.replaceChildren();
   visible.forEach((listing) => listingsList.append(createListingCard(listing, activeListingType)));
