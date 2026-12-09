@@ -683,6 +683,9 @@ async function loadListings(reset = false) {
       refreshListingsButton.disabled = false;
       loadOlderListingsButton.disabled = false;
       refreshListingsButton.querySelector("span:first-child").textContent = "Refresh listings";
+      if (listingsPanel && !listingsPanel.hidden && activeListingType !== type && !listingsLoaded[activeListingType]) {
+        void loadListings(true);
+      }
     }
   }
 }
@@ -872,6 +875,7 @@ async function signOutAdmin() {
   }
 }
 
+updateListingStatusOptions();
 listingTabs.forEach((tab) => {
   tab.addEventListener("click", () => selectListingType(tab.dataset.listingType));
 });
