@@ -44,6 +44,17 @@ jobs:
           grep -q 'sideNav.addEventListener("click"' admin-web/app.js
           grep -q 'scrollbar-width: thin' admin-web/styles.css
           grep -q 'collection(db, "reports")' admin-web/app.js
+          grep -q 'id="listings-panel"' admin-web/index.html
+          grep -q 'id="listings-nav" data-section="listings"' admin-web/index.html
+          grep -q 'data-listing-type="tasks"' admin-web/index.html
+          grep -q 'data-listing-type="offers"' admin-web/index.html
+          grep -q 'query(collection(db, type)' admin-web/app.js
+          grep -q 'orderBy("createdAt", "desc")' admin-web/app.js
+          grep -q 'limit(LISTING_PAGE_SIZE)' admin-web/app.js
+          grep -q 'startAfter(listingsCursors[type])' admin-web/app.js
+          grep -q 'function renderListings()' admin-web/app.js
+          grep -q 'function createListingCard(listing, type)' admin-web/app.js
+          grep -q 'function selectListingType(type)' admin-web/app.js
           grep -q 'startAfter' admin-web/app.js
           grep -q 'runTransaction(db' admin-web/app.js
           grep -q 'serverTimestamp()' admin-web/app.js
