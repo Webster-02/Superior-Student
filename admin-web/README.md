@@ -76,13 +76,13 @@ The Listings workspace reads the top-level `tasks` and `offers` collections only
 - **Manage listing** opens the moderation dialog. Actions available depend on the record's current status:
   - **Hide listing**: sets `moderation: hidden`.
   - **Restore / Approve & publish**: sets `moderation: ok` when the existing Rules permit that transition.
-  - **Delete listing (soft)**: sets `moderation: removed`. No Firestore document is hard-deleted. A removed record can be restored through the Admin UI for 30 days from its latest removal timestamp.
+  - **Delete listing (soft)**: sets `moderation: removed` and clears its pin so it no longer occupies one of the three pinned slots. No Firestore document is hard-deleted. A removed record can be restored through the Admin UI for 30 days from its removal timestamp. For offers, soft removal is offered only while status is `active`, because the published Rules do not provide an admin restore path for paused/expired offers.
   - **Pin / Unpin**: sets `pinned` true/false.
 - Every action requires a 5–600 character student-visible message and uses one Firestore transaction. It re-reads the listing and checks that owner, status, moderation and pin state have not changed since the dialog opened.
 - Every transaction updates the listing's moderation/pin fields plus `lastAuditLogId` and `lastAdminNoticeId`, creates the matching `adminLogs` entry (`moderate_task` or `moderate_offer`), and creates an owner Notice (`removal` for hide/soft-remove; `activity` for restore/pin/unpin).
 - When hide/remove deactivates an open task or active offer, the owner's `marketProfiles.openTasks` or `activeOffers` counter is decremented in that same transaction with the appropriate `lastMutation`. Restore increments the counter only when the existing per-student slot limit allows it. Already-released/suspended cases follow the published Rules.
 - The message is included in the student-visible Notice body and the administrator audit note. Internal-only content must not be entered in the message field.
-- **Pin limit:** the UI checks all pinned Tasks and Offers together and blocks a fourth pin, as required by the Market spec. The currently published Firestore Rules do not enforce this cap, so the pin limit is a client-side Admin UI guard, not a server-side Rules guarantee.
+- **Pin limit:** the UI counts all pinned Tasks and Offers together and blocks a fourth pin with a fresh preflight check immediately before the action. The currently published Firestore Rules do not enforce this cap, so this is an Admin UI guard rather than a server-side Rules guarantee. A concurrent action in another admin session could race because no server-side pin counter is part of the published Rules.
 - The page does not read student identity profiles or email addresses, proposals, conversations, private chats or reporter data. It never accesses the existing U2U chat/Nearby engine.
 - Filters and search apply locally to records already loaded; no extra composite index is introduced by this Listings page query.
 
