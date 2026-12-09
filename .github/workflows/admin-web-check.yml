@@ -42,7 +42,7 @@ jobs:
           grep -q 'id="reports-list"' admin-web/index.html
           grep -q 'collection(db, "reports")' admin-web/app.js
           grep -q 'startAfter' admin-web/app.js
-          if grep -nE '\\b(setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)[[:space:]]*\\(' admin-web/app.js; then
+          if grep -nE 'setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction' admin-web/app.js; then
             echo "The first Reports increment must remain read-only."
             exit 1
           fi
