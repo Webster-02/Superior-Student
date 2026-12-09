@@ -126,6 +126,28 @@ jobs:
           grep -q 'Message from administrator:' admin-web/app.js
           grep -q 'Message for student' admin-web/index.html
           grep -q "visible in the student's Notice screen" admin-web/index.html
+          grep -q 'id="market-settings-panel"' admin-web/index.html
+          grep -q 'id="market-settings-nav" data-section="market-settings"' admin-web/index.html
+          grep -q 'id="market-settings-form"' admin-web/index.html
+          grep -q 'id="settings-announcement-text"' admin-web/index.html
+          grep -q 'id="settings-announcement-active"' admin-web/index.html
+          grep -q 'id="settings-announcement-until"' admin-web/index.html
+          grep -q 'id="settings-blocked-words"' admin-web/index.html
+          grep -q 'id="settings-weight-newness"' admin-web/index.html
+          grep -q 'id="settings-weight-rating"' admin-web/index.html
+          grep -q 'id="settings-weight-match"' admin-web/index.html
+          grep -q 'id="settings-limits-grid"' admin-web/index.html
+          grep -q 'getDoc(doc(db, "config", "market"))' admin-web/app.js
+          grep -q 'function parseMarketConfigData(data)' admin-web/app.js
+          grep -q 'function marketLimitsMatchRules(limits)' admin-web/app.js
+          grep -q 'async function loadMarketSettings()' admin-web/app.js
+          grep -q 'async function saveMarketSettings(event)' admin-web/app.js
+          grep -q 'action: "update_market_config"' admin-web/app.js
+          grep -q 'targetType: "config"' admin-web/app.js
+          grep -q 'targetId: "market"' admin-web/app.js
+          grep -q 'lastAuditLogId: auditRef.id' admin-web/app.js
+          grep -q 'limits: { ...current.limits }' admin-web/app.js
+          grep -q 'transaction.set(configRef, payload)' admin-web/app.js
           grep -q 'collection(db, "adminLogs")' admin-web/app.js
           grep -q 'REPORT_TRANSITIONS' admin-web/app.js
           grep -q 'id="decision-dialog"' admin-web/index.html
