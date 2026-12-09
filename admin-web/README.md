@@ -91,11 +91,24 @@ The Students workspace:
 - Does not create warnings, suspend or ban accounts, restore accounts, change counters, or write audit records. This first Students increment is strictly read-only.
 - Uses `updatedAt` ordering and client-side filters only; no new composite index is required by this query.
 
+## Support & Appeals — read-only inbox
+
+The Support & Appeals workspace:
+
+- Reads the top-level `support` collection only after the existing verified-email and `admins/{uid}` allowlist checks pass. The uploaded production Rules allow verified admins to get/list support records through `marketIsAdmin()`.
+- Normal support tickets and appeals share this collection. Appeals are documents whose `type` is `appeal`; the page does not assume a separate appeals collection.
+- Loads the 50 most recently updated records first, ordered by `updatedAt` descending, with document-cursor pagination for older requests.
+- Provides All requests, Support tickets and Appeals tabs plus a local status filter (`open`, `replied`, `resolved`) over the records already loaded.
+- Displays request ID, subject, request type, student UID, status, message body, optional related notice reference, created/updated times and the conversation replies (`from`, `text`, `at`).
+- Does not query student identity profiles, email addresses, academic IDs, private settings or other collections.
+- Does not send a reply, resolve a ticket, approve/reject an appeal, update a notice, write an audit log or change support counters. This first Support & Appeals increment is strictly read-only.
+- Uses only an `updatedAt` ordering and page limit; no new composite index is introduced by this query.
+
 ## Deployment
 
 - GitHub Pages publishes the `admin-web/` directory using `.github/workflows/deploy-admin-web-pages.yml`.
 - Admin Web URL: https://webster-02.github.io/Superior-Student/
 - The static site uses the existing Firebase Authentication and Firestore project; no custom server or Admin SDK service-account credential is included in the browser.
 - The Web app SDK configuration remains in `firebase-config.public.js`; it contains client app identifiers, not private service-account credentials.
-- The Reports, Listings and the read-only Students module are connected. Support & appeals, Market settings and Audit log remain navigation placeholders.
+- The Reports, Listings, Students and the read-only Support & Appeals module are connected. Market settings and Audit log remain navigation placeholders.
 - Firestore Rules, indexes, Android login/session code, chat, Nearby, and production data were not changed by this admin-web foundation.
