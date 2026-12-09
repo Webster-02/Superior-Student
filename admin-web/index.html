@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=support-readonly-2" />
+    <link rel="stylesheet" href="./styles.css?v=support-actions-1" />
     <script src="./firebase-config.public.js"></script>
-    <script type="module" src="./app.js?v=support-readonly-2"></script>
+    <script type="module" src="./app.js?v=support-actions-1"></script>
   </head>
   <body>
     <div class="page-shell">
@@ -372,10 +372,60 @@
             </div>
 
             <section class="safety-panel reports-safety-panel">
-              <strong>Read-only security boundary</strong>
-              <p>This view reads only the support collection after admin verification. It does not send replies, resolve tickets, decide appeals, update notices or create audit records.</p>
+              <strong>Audited support actions</strong>
+              <p>Replies and resolutions update the support ticket, create an administrator audit record and send a student Notice in one atomic transaction. Appeal outcomes use their own audited decision flow. No partial updates are committed.</p>
             </section>
           </section>
+
+          <dialog id="support-detail-dialog" class="support-detail-dialog" aria-labelledby="support-detail-title">
+            <section class="support-detail-content">
+              <header class="support-detail-header">
+                <div>
+                  <p class="eyebrow">SUPPORT REQUEST DETAILS</p>
+                  <h2 id="support-detail-title">Support request</h2>
+                  <p id="support-detail-id" class="report-document-id"></p>
+                </div>
+                <button id="close-support-detail" class="secondary-button" type="button">Close</button>
+              </header>
+
+              <div id="support-detail-meta" class="support-detail-meta"></div>
+
+              <section class="support-detail-message">
+                <span class="report-field-label">Original student message</span>
+                <p id="support-detail-body"></p>
+              </section>
+
+              <section class="support-detail-conversation">
+                <h3>Conversation history</h3>
+                <div id="support-detail-replies" class="support-replies"></div>
+              </section>
+
+              <section id="support-ticket-actions" class="support-action-section" hidden>
+                <h3>Reply to student</h3>
+                <p>Your reply will appear in the student's support conversation and Notice screen.</p>
+                <label for="support-admin-reply">Reply message</label>
+                <textarea id="support-admin-reply" rows="4" maxlength="1000" placeholder="Write a helpful response to the student."></textarea>
+                <div class="support-action-buttons">
+                  <button id="send-support-reply" class="primary-button" type="button">Send reply</button>
+                  <button id="resolve-support-ticket" class="secondary-button" type="button">Resolve ticket</button>
+                </div>
+                <p id="support-reply-hint" class="decision-helper"></p>
+              </section>
+
+              <section id="appeal-actions" class="support-action-section" hidden>
+                <h3>Appeal decision</h3>
+                <p>The decision message is sent to the student and saved in the audit log.</p>
+                <label for="appeal-decision-note">Decision message</label>
+                <textarea id="appeal-decision-note" rows="4" maxlength="1000" placeholder="Explain the appeal decision to the student."></textarea>
+                <div class="support-action-buttons">
+                  <button id="approve-appeal" class="primary-button" type="button">Approve appeal</button>
+                  <button id="reject-appeal" class="secondary-button support-reject-button" type="button">Reject appeal</button>
+                </div>
+              </section>
+
+              <p id="support-action-message" class="decision-message" role="status" aria-live="polite"></p>
+            </section>
+          </dialog>
 
           <dialog id="decision-dialog" class="decision-dialog" aria-labelledby="decision-title">
             <form id="decision-form" class="decision-form">
