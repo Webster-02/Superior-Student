@@ -31,6 +31,7 @@ const dashboardView = document.querySelector("#dashboard-view");
 const overviewContent = document.querySelector("#overview-content");
 const reportsPanel = document.querySelector("#reports-panel");
 const listingsPanel = document.querySelector("#listings-panel");
+const studentsPanel = document.querySelector("#students-panel");
 const setupNotice = document.querySelector("#setup-notice");
 const loginForm = document.querySelector("#login-form");
 const loginButton = document.querySelector("#login-button");
@@ -41,11 +42,14 @@ const adminUid = document.querySelector("#admin-uid");
 const overviewNav = document.querySelector("#overview-nav");
 const reportsNav = document.querySelector("#reports-nav");
 const listingsNav = document.querySelector("#listings-nav");
+const studentsNav = document.querySelector("#students-nav");
 const sideNav = document.querySelector(".side-nav");
 const openReportsModule = document.querySelector("#open-reports-module");
 const openListingsModule = document.querySelector("#open-listings-module");
+const openStudentsModule = document.querySelector("#open-students-module");
 const backToOverview = document.querySelector("#back-to-overview");
 const listingsBackToOverview = document.querySelector("#listings-back-to-overview");
+const studentsBackToOverview = document.querySelector("#students-back-to-overview");
 const reportStatusFilter = document.querySelector("#report-status-filter");
 const refreshReportsButton = document.querySelector("#refresh-reports");
 const loadOlderReportsButton = document.querySelector("#load-older-reports");
@@ -68,9 +72,18 @@ const loadOlderListingsButton = document.querySelector("#load-older-listings");
 const listingsCount = document.querySelector("#listings-count");
 const listingsMessage = document.querySelector("#listings-message");
 const listingsList = document.querySelector("#listings-list");
+const studentSearch = document.querySelector("#student-search");
+const studentStatusFilter = document.querySelector("#student-status-filter");
+const studentWarningFilter = document.querySelector("#student-warning-filter");
+const refreshStudentsButton = document.querySelector("#refresh-students");
+const loadOlderStudentsButton = document.querySelector("#load-older-students");
+const studentsCount = document.querySelector("#students-count");
+const studentsMessage = document.querySelector("#students-message");
+const studentsList = document.querySelector("#students-list");
 
 const REPORT_PAGE_SIZE = 50;
 const LISTING_PAGE_SIZE = 50;
+const STUDENT_PAGE_SIZE = 50;
 const REPORT_TRANSITIONS = {
   open: [{ status: "under_review", label: "Start review" }],
   under_review: [
@@ -105,6 +118,12 @@ const listingsCache = { tasks: [], offers: [] };
 const listingsCursors = { tasks: null, offers: null };
 const listingsLoaded = { tasks: false, offers: false };
 const listingsHaveMore = { tasks: false, offers: false };
+let studentsLoading = false;
+let studentsLoadRequest = 0;
+let studentsCache = [];
+let studentsCursor = null;
+let studentsLoaded = false;
+let studentsHaveMore = false;
 let pendingDecision = null;
 let decisionSubmitting = false;
 
@@ -117,18 +136,24 @@ function showView(view) {
 function showDashboardSection(section) {
   const showReports = section === "reports";
   const showListings = section === "listings";
-  overviewContent.hidden = showReports || showListings;
+  const showStudents = section === "students";
+  overviewContent.hidden = showReports || showListings || showStudents;
   reportsPanel.hidden = !showReports;
   listingsPanel.hidden = !showListings;
-  overviewNav.classList.toggle("active", !showReports && !showListings);
+  studentsPanel.hidden = !showStudents;
+  overviewNav.classList.toggle("active", !showReports && !showListings && !showStudents);
   reportsNav.classList.toggle("active", showReports);
   listingsNav.classList.toggle("active", showListings);
+  studentsNav.classList.toggle("active", showStudents);
 
   if (showReports && !reportsLoaded && !reportsLoading) {
     void loadReports(true);
   }
   if (showListings && !listingsLoaded[activeListingType] && !listingsLoading) {
     void loadListings(true);
+  }
+  if (showStudents && !studentsLoaded && !studentsLoading) {
+    void loadStudents(true);
   }
 }
 
@@ -187,6 +212,7 @@ async function verifyAdminAccess(user) {
   reportsCursor = null;
   reportsHaveMore = false;
   resetListingsState();
+  resetStudentsState();
   adminEmail.textContent = user.email || "Verified administrator";
   adminUid.textContent = `UID: ${user.uid}`;
   showView("dashboard");
@@ -210,6 +236,9 @@ function startAuthObserver() {
       resetListingsState();
       listingsList.replaceChildren();
       listingsCount.textContent = "Not loaded yet";
+      resetStudentsState();
+      studentsList.replaceChildren();
+      studentsCount.textContent = "Not loaded yet";
       showView("login");
       setLoginBusy(false);
       return;
@@ -245,6 +274,19 @@ function setListingsMessage(message, kind = "info") {
   listingsMessage.textContent = message;
   listingsMessage.dataset.kind = kind;
   listingsMessage.hidden = !message;
+}
+
+function setStudentsMessage(message, kind = "info") {
+  studentsMessage.textContent = message;
+  studentsMessage.dataset.kind = kind;
+  studentsMessage.hidden = !message;
+}
+
+function resetStudentsState() {
+  studentsCache = [];
+  studentsCursor = null;
+  studentsLoaded = false;
+  studentsHaveMore = false;
 }
 
 function resetListingsState() {
@@ -705,6 +747,166 @@ function selectListingType(type) {
   }
 }
 
+function createStudentField(label, value) {
+  const field = document.createElement("div");
+  field.className = "listing-field";
+
+  const caption = document.createElement("span");
+  caption.className = "report-field-label";
+  caption.textContent = label;
+
+  const content = document.createElement("strong");
+  content.className = "report-field-value";
+  content.textContent = value;
+
+  field.append(caption, content);
+  return field;
+}
+
+function createStudentCard(student) {
+  const card = document.createElement("article");
+  card.className = "report-card student-card";
+
+  const header = document.createElement("div");
+  header.className = "report-card-header";
+
+  const heading = document.createElement("div");
+  heading.className = "report-card-heading";
+
+  const title = document.createElement("h3");
+  title.textContent = "Marketplace account";
+
+  const uid = document.createElement("p");
+  uid.className = "report-document-id";
+  uid.textContent = student.uid || student.id;
+  heading.append(title, uid);
+
+  const statusValue = typeof student.status === "string" ? student.status : "unknown";
+  const status = document.createElement("span");
+  status.className = `report-status status-${statusValue.replace(/[^a-z_]/g, "")}`;
+  status.textContent = humanizeReportValue(statusValue);
+  header.append(heading, status);
+
+  const warningCount = typeof student.warnings === "number" ? student.warnings : 0;
+  const warningChip = document.createElement("span");
+  warningChip.className = warningCount > 0 ? "report-status status-under_review" : "listing-flag";
+  warningChip.textContent = warningCount === 1 ? "1 warning" : `${warningCount} warnings`;
+
+  const suspension = student.suspendedUntil
+    ? formatReportDate(student.suspendedUntil)
+    : "Not suspended";
+
+  const fields = document.createElement("div");
+  fields.className = "report-fields student-fields";
+  fields.append(
+    createStudentField("Warnings", String(warningCount)),
+    createStudentField("Suspended until", suspension),
+    createStudentField("Open tasks", typeof student.openTasks === "number" ? String(student.openTasks) : "0"),
+    createStudentField("Active offers", typeof student.activeOffers === "number" ? String(student.activeOffers) : "0"),
+    createStudentField("Account created", formatReportDate(student.createdAt)),
+    createStudentField("Last updated", formatReportDate(student.updatedAt))
+  );
+
+  const chips = document.createElement("div");
+  chips.className = "listing-chips";
+  chips.append(warningChip);
+
+  card.append(header, chips, fields);
+  return card;
+}
+
+function renderStudents() {
+  const search = studentSearch.value.trim().toLowerCase();
+  const selectedStatus = studentStatusFilter.value;
+  const selectedWarnings = studentWarningFilter.value;
+
+  const visible = studentsCache.filter((student) => {
+    const uid = String(student.uid || student.id || "").toLowerCase();
+    const warnings = typeof student.warnings === "number" ? student.warnings : 0;
+    return (!search || uid.includes(search)) &&
+      (selectedStatus === "all" || student.status === selectedStatus) &&
+      (selectedWarnings === "all" ||
+        (selectedWarnings === "with" && warnings > 0) ||
+        (selectedWarnings === "none" && warnings === 0));
+  });
+
+  studentsList.replaceChildren();
+  visible.forEach((student) => studentsList.append(createStudentCard(student)));
+  studentsCount.textContent = `Showing ${visible.length} of ${studentsCache.length} loaded accounts`;
+  loadOlderStudentsButton.hidden = !studentsHaveMore;
+
+  if (studentsCache.length === 0 && studentsLoaded) {
+    setStudentsMessage("No marketplace accounts were found.", "empty");
+  } else if (studentsCache.length > 0 && visible.length === 0) {
+    setStudentsMessage("No loaded accounts match these filters. Load older accounts or adjust the search.", "empty");
+  } else if (visible.length > 0) {
+    setStudentsMessage("", "info");
+  }
+}
+
+async function loadStudents(reset = false) {
+  if (!adminAuthorized || !auth?.currentUser || !db || studentsLoading) return;
+  if (!reset && !studentsCursor) return;
+
+  studentsLoading = true;
+  const requestId = ++studentsLoadRequest;
+  refreshStudentsButton.disabled = true;
+  loadOlderStudentsButton.disabled = true;
+  refreshStudentsButton.querySelector("span:first-child").textContent = "Loading…";
+  setStudentsMessage(reset ? "Loading marketplace accounts…" : "Loading older accounts…", "info");
+
+  if (reset) {
+    studentsCache = [];
+    studentsCursor = null;
+    studentsHaveMore = false;
+    studentsLoaded = false;
+    renderStudents();
+  }
+
+  try {
+    const constraints = [orderBy("updatedAt", "desc"), limit(STUDENT_PAGE_SIZE)];
+    if (!reset && studentsCursor) constraints.push(startAfter(studentsCursor));
+
+    const studentQuery = query(collection(db, "marketProfiles"), ...constraints);
+    const snapshot = await getDocs(studentQuery);
+
+    if (requestId !== studentsLoadRequest || !adminAuthorized) return;
+
+    const page = snapshot.docs.map((document) => ({
+      id: document.id,
+      ...document.data()
+    }));
+
+    studentsCache = reset ? page : studentsCache.concat(page);
+    if (snapshot.docs.length > 0) {
+      studentsCursor = snapshot.docs[snapshot.docs.length - 1];
+    }
+    studentsHaveMore = snapshot.docs.length === STUDENT_PAGE_SIZE;
+    studentsLoaded = true;
+    renderStudents();
+
+    setStudentsMessage(
+      studentsCache.length > 0
+        ? `Loaded ${studentsCache.length} marketplace accounts. Most recently updated appear first.`
+        : "No marketplace accounts were found.",
+      studentsCache.length > 0 ? "success" : "empty"
+    );
+  } catch (error) {
+    console.error("Admin marketplace accounts query failed:", error);
+    const message = error?.code === "permission-denied"
+      ? "Firestore Rules denied the marketplace accounts query. The signed-in account must pass the admin allowlist check."
+      : "Marketplace accounts could not be loaded. Check the network and try Refresh accounts again.";
+    setStudentsMessage(message, "error");
+  } finally {
+    if (requestId === studentsLoadRequest) {
+      studentsLoading = false;
+      refreshStudentsButton.disabled = false;
+      loadOlderStudentsButton.disabled = false;
+      refreshStudentsButton.querySelector("span:first-child").textContent = "Refresh accounts";
+    }
+  }
+}
+
 function setDecisionMessage(message, kind = "error") {
   decisionMessage.textContent = message;
   decisionMessage.dataset.kind = kind;
@@ -879,6 +1081,11 @@ updateListingStatusOptions();
 listingTabs.forEach((tab) => {
   tab.addEventListener("click", () => selectListingType(tab.dataset.listingType));
 });
+studentSearch.addEventListener("input", renderStudents);
+studentStatusFilter.addEventListener("change", renderStudents);
+studentWarningFilter.addEventListener("change", renderStudents);
+refreshStudentsButton.addEventListener("click", () => void loadStudents(true));
+loadOlderStudentsButton.addEventListener("click", () => void loadStudents(false));
 listingStatusFilter.addEventListener("change", renderListings);
 listingModerationFilter.addEventListener("change", renderListings);
 refreshListingsButton.addEventListener("click", () => void loadListings(true));
@@ -893,6 +1100,8 @@ sideNav.addEventListener("click", (event) => {
 
 openReportsModule.addEventListener("click", () => showDashboardSection("reports"));
 openListingsModule.addEventListener("click", () => showDashboardSection("listings"));
+openStudentsModule.addEventListener("click", () => showDashboardSection("students"));
+studentsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 listingsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 backToOverview.addEventListener("click", () => showDashboardSection("overview"));
 reportStatusFilter.addEventListener("change", renderReports);
