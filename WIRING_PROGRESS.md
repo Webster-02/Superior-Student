@@ -211,3 +211,14 @@
 - Automated checks and Pages deployment pending final verification; the owner must then test the new Students screen with the verified admin login.
 - Final Students verification: Admin Web static CI passed (run 48274787825) and the GitHub Pages build/deploy completed successfully (run 48274773908). The latest PR validation for the documentation-only follow-up is also running; the same Admin Web source revision has already passed static CI.
 - Ready for owner browser testing: sign in, open Students, verify the account list, test status and warning filters, UID search, refresh, and Load older accounts. This verifies live data access; automated checks do not substitute for the account's live Firestore result.
+## W8 Support & Appeals module — read-only inbox — 9 December 2026
+
+- Added a working Support & appeals navigation item and dashboard module card.
+- The uploaded production Firestore Rules were inspected. Support tickets and appeals share the top-level `support` collection; an appeal is a support document with `type == 'appeal'`. There is no separate top-level appeals collection in the inspected Rules block.
+- The production `support` Rules permit verified users to get/list records where `userId` matches their UID or `marketIsAdmin()` is true. The new admin query is gated by the existing verified-email and `admins/{uid}` allowlist check.
+- The page loads the 50 most recently updated support records first, ordered by `updatedAt` descending, using document-cursor pagination.
+- Tabs separate All requests, Support tickets (type != appeal), and Appeals (type == appeal). A local status filter covers `open`, `replied`, and `resolved`.
+- Cards show ticket ID, subject, request type, user UID, status, original body, optional related notice reference, created/updated dates, and existing replies (from/text/at). User identity profiles and emails are not fetched.
+- The first increment is read-only: no support replies, ticket resolutions, appeal approvals/rejections, notice updates, audit log writes or profile counter changes.
+- Added responsive styling, documentation and Admin Web CI contract checks. No Firestore Rules, indexes, Android source or production data changed.
+- Final Admin Web CI and GitHub Pages deployment pending workflow confirmation; browser test with the verified admin account remains required.
