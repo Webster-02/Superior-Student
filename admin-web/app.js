@@ -37,6 +37,7 @@ const adminEmail = document.querySelector("#admin-email");
 const adminUid = document.querySelector("#admin-uid");
 const overviewNav = document.querySelector("#overview-nav");
 const reportsNav = document.querySelector("#reports-nav");
+const sideNav = document.querySelector(".side-nav");
 const openReportsModule = document.querySelector("#open-reports-module");
 const backToOverview = document.querySelector("#back-to-overview");
 const reportStatusFilter = document.querySelector("#report-status-filter");
@@ -400,14 +401,11 @@ async function signOutAdmin() {
   }
 }
 
-reportsNav.addEventListener("click", (event) => {
-  event.preventDefault();
-  showDashboardSection("reports");
-});
+sideNav.addEventListener("click", (event) => {
+  const navButton = event.target.closest("button[data-section]");
+  if (!navButton || !sideNav.contains(navButton)) return;
 
-overviewNav.addEventListener("click", (event) => {
-  event.preventDefault();
-  showDashboardSection("overview");
+  showDashboardSection(navButton.dataset.section);
 });
 
 openReportsModule.addEventListener("click", () => showDashboardSection("reports"));
