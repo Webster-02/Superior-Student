@@ -198,3 +198,14 @@
 - Automated Admin Web checks and GitHub Pages deployment are pending final workflow confirmation. Live Firebase data loading still requires the owner to test the Listings page with the verified admin account.
 - Final Listings verification: Admin Web static CI passed after switching the pagination marker test to fixed-string matching (run 48271991909). GitHub Pages deployment of the Listings workspace passed (run 48271376977).
 - Ready for owner browser testing: sign in, open Listings, check Tasks and Offers tabs, status/moderation filters, Refresh and Load older listings. A `permission-denied` response or missing composite-index prompt should be captured; do not change Rules or indexes in response without a production-vs-source comparison.
+## W8 Students module — read-only marketplace accounts — 9 December 2026
+
+- Added a working Students navigation item and Student accounts overview card.
+- The production Rules export was inspected: `marketProfiles` permits admin collection listing via `allow list: if marketIsAdmin()`. The same Rules show that `profiles` does not permit collection listing, so the Admin Web module deliberately does not query `profiles` or `studentIds`.
+- After the existing verified-email and admins/{uid} checks, the page reads `marketProfiles` ordered by `updatedAt` descending, 50 records per page, using document-cursor pagination.
+- Local filters include account status (active/suspended/banned), warning count (all/with/none), and account UID search.
+- Cards display only UID, account status, warning count, suspension expiry, open-task count, active-offer count, account creation date and last-updated date.
+- No student names, email addresses, public academic IDs, profile data, skill tags, blocked UID lists, notification preferences, proposals, conversations or support data are read.
+- This increment is read-only: no warnings, suspensions, bans, restores, counters, listing changes, audit writes, Rules updates or index updates.
+- Added responsive styling and CI checks for the Students view, `marketProfiles` query, sort order, pagination, filters and exclusion of identity-profile collection queries.
+- Automated checks and Pages deployment pending final verification; the owner must then test the new Students screen with the verified admin login.
