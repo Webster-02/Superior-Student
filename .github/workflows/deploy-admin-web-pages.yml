@@ -1,0 +1,61 @@
+name: Deploy U2U Market Admin Web
+
+on:
+  push:
+    branches:
+      - feature/u2u-market-admin-web
+    paths:
+      - "admin-web/**"
+      - ".github/workflows/deploy-admin-web-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages-admin-web
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Verify Admin Web assets
+        run: |
+          test -f admin-web/index.html
+          test -f admin-web/app.js
+          test -f admin-web/styles.css
+          test -f admin-web/firebase-config.public.js
+          node --check admin-web/app.js
+          node --check admin-web/firebase-config.public.js
+          if grep -RniE "private_key|client_email|type[[:space:]]*:[[:space:]]*['\"]service_account" admin-web; then
+            echo "Service-account credentials must never be shipped to the browser."
+            exit 1
+          fi
+
+      - name: Upload Admin Web site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: admin-web
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
