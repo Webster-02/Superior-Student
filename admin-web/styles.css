@@ -484,3 +484,9 @@ button { cursor: pointer; }
   .decision-actions button { width: 100%; }
 }
 
+.decision-helper {
+  margin: -5px 0 0;
+  color: #78847a;
+  font-size: 10px;
+  line-height: 1.55;
+}
