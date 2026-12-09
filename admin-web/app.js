@@ -30,6 +30,7 @@ const deniedView = document.querySelector("#denied-view");
 const dashboardView = document.querySelector("#dashboard-view");
 const overviewContent = document.querySelector("#overview-content");
 const reportsPanel = document.querySelector("#reports-panel");
+const listingsPanel = document.querySelector("#listings-panel");
 const setupNotice = document.querySelector("#setup-notice");
 const loginForm = document.querySelector("#login-form");
 const loginButton = document.querySelector("#login-button");
@@ -39,9 +40,12 @@ const adminEmail = document.querySelector("#admin-email");
 const adminUid = document.querySelector("#admin-uid");
 const overviewNav = document.querySelector("#overview-nav");
 const reportsNav = document.querySelector("#reports-nav");
+const listingsNav = document.querySelector("#listings-nav");
 const sideNav = document.querySelector(".side-nav");
 const openReportsModule = document.querySelector("#open-reports-module");
+const openListingsModule = document.querySelector("#open-listings-module");
 const backToOverview = document.querySelector("#back-to-overview");
+const listingsBackToOverview = document.querySelector("#listings-back-to-overview");
 const reportStatusFilter = document.querySelector("#report-status-filter");
 const refreshReportsButton = document.querySelector("#refresh-reports");
 const loadOlderReportsButton = document.querySelector("#load-older-reports");
@@ -56,8 +60,17 @@ const decisionNote = document.querySelector("#decision-note");
 const decisionMessage = document.querySelector("#decision-message");
 const confirmDecisionButton = document.querySelector("#confirm-decision");
 const cancelDecisionButton = document.querySelector("#cancel-decision");
+const listingTabs = [...document.querySelectorAll("[data-listing-type]")];
+const listingStatusFilter = document.querySelector("#listing-status-filter");
+const listingModerationFilter = document.querySelector("#listing-moderation-filter");
+const refreshListingsButton = document.querySelector("#refresh-listings");
+const loadOlderListingsButton = document.querySelector("#load-older-listings");
+const listingsCount = document.querySelector("#listings-count");
+const listingsMessage = document.querySelector("#listings-message");
+const listingsList = document.querySelector("#listings-list");
 
 const REPORT_PAGE_SIZE = 50;
+const LISTING_PAGE_SIZE = 50;
 const REPORT_TRANSITIONS = {
   open: [{ status: "under_review", label: "Start review" }],
   under_review: [
@@ -85,6 +98,13 @@ let reportsLoadRequest = 0;
 let reportsCursor = null;
 let reportsHaveMore = false;
 let reportsCache = [];
+let activeListingType = "tasks";
+let listingsLoading = false;
+let listingsLoadRequest = 0;
+const listingsCache = { tasks: [], offers: [] };
+const listingsCursors = { tasks: null, offers: null };
+const listingsLoaded = { tasks: false, offers: false };
+const listingsHaveMore = { tasks: false, offers: false };
 let pendingDecision = null;
 let decisionSubmitting = false;
 
@@ -96,13 +116,19 @@ function showView(view) {
 
 function showDashboardSection(section) {
   const showReports = section === "reports";
-  overviewContent.hidden = showReports;
+  const showListings = section === "listings";
+  overviewContent.hidden = showReports || showListings;
   reportsPanel.hidden = !showReports;
-  overviewNav.classList.toggle("active", !showReports);
+  listingsPanel.hidden = !showListings;
+  overviewNav.classList.toggle("active", !showReports && !showListings);
   reportsNav.classList.toggle("active", showReports);
+  listingsNav.classList.toggle("active", showListings);
 
   if (showReports && !reportsLoaded && !reportsLoading) {
     void loadReports(true);
+  }
+  if (showListings && !listingsLoaded[activeListingType] && !listingsLoading) {
+    void loadListings(true);
   }
 }
 
@@ -160,6 +186,7 @@ async function verifyAdminAccess(user) {
   reportsCache = [];
   reportsCursor = null;
   reportsHaveMore = false;
+  resetListingsState();
   adminEmail.textContent = user.email || "Verified administrator";
   adminUid.textContent = `UID: ${user.uid}`;
   showView("dashboard");
@@ -180,6 +207,9 @@ function startAuthObserver() {
       reportsHaveMore = false;
       reportsList.replaceChildren();
       reportsCount.textContent = "Not loaded yet";
+      resetListingsState();
+      listingsList.replaceChildren();
+      listingsCount.textContent = "Not loaded yet";
       showView("login");
       setLoginBusy(false);
       return;
@@ -209,6 +239,23 @@ function setReportsMessage(message, kind = "info") {
   reportsMessage.textContent = message;
   reportsMessage.dataset.kind = kind;
   reportsMessage.hidden = !message;
+}
+
+function setListingsMessage(message, kind = "info") {
+  listingsMessage.textContent = message;
+  listingsMessage.dataset.kind = kind;
+  listingsMessage.hidden = !message;
+}
+
+function resetListingsState() {
+  listingsCache.tasks = [];
+  listingsCache.offers = [];
+  listingsCursors.tasks = null;
+  listingsCursors.offers = null;
+  listingsLoaded.tasks = false;
+  listingsLoaded.offers = false;
+  listingsHaveMore.tasks = false;
+  listingsHaveMore.offers = false;
 }
 
 function formatReportDate(value) {
@@ -435,6 +482,226 @@ async function loadReports(reset = false) {
   }
 }
 
+function updateListingStatusOptions() {
+  const currentValue = listingStatusFilter.value;
+  const options = activeListingType === "tasks"
+    ? [
+        ["all", "All statuses"],
+        ["open", "Open"],
+        ["assigned", "Assigned"],
+        ["completed", "Completed"],
+        ["cancelled", "Cancelled"],
+        ["expired", "Expired"]
+      ]
+    : [
+        ["all", "All statuses"],
+        ["active", "Active"],
+        ["paused", "Paused"],
+        ["expired", "Expired"],
+        ["removed", "Removed"]
+      ];
+
+  listingStatusFilter.replaceChildren();
+  options.forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    listingStatusFilter.append(option);
+  });
+  listingStatusFilter.value = options.some(([value]) => value === currentValue)
+    ? currentValue
+    : "all";
+}
+
+function formatListingAmount(listing, type) {
+  if (type === "tasks") {
+    if (listing.budgetType === "free") return "Free";
+    if (listing.budgetType === "negotiable") return "Negotiable";
+    return typeof listing.budgetAmount === "number"
+      ? String(listing.budgetAmount)
+      : humanizeReportValue(listing.budgetType);
+  }
+
+  if (listing.priceType === "free") return "Free";
+  if (listing.priceType === "swap") return "Swap";
+  return typeof listing.priceAmount === "number"
+    ? String(listing.priceAmount)
+    : humanizeReportValue(listing.priceType);
+}
+
+function createListingField(label, value) {
+  const field = document.createElement("div");
+  field.className = "listing-field";
+  const caption = document.createElement("span");
+  caption.className = "report-field-label";
+  caption.textContent = label;
+  const content = document.createElement("strong");
+  content.className = "report-field-value";
+  content.textContent = value;
+  field.append(caption, content);
+  return field;
+}
+
+function createListingCard(listing, type) {
+  const card = document.createElement("article");
+  card.className = "report-card listing-card";
+
+  const header = document.createElement("div");
+  header.className = "report-card-header";
+  const heading = document.createElement("div");
+  heading.className = "report-card-heading";
+
+  const title = document.createElement("h3");
+  title.textContent = typeof listing.title === "string" && listing.title.trim()
+    ? listing.title
+    : "Untitled listing";
+  const id = document.createElement("p");
+  id.className = "report-document-id";
+  id.textContent = listing.id;
+  heading.append(title, id);
+
+  const status = document.createElement("span");
+  const statusValue = typeof listing.status === "string" ? listing.status : "unknown";
+  status.className = `report-status status-${statusValue.replace(/[^a-z_]/g, "")}`;
+  status.textContent = humanizeReportValue(statusValue);
+  header.append(heading, status);
+
+  const chips = document.createElement("div");
+  chips.className = "listing-chips";
+  const moderation = document.createElement("span");
+  const moderationValue = typeof listing.moderation === "string" ? listing.moderation : "unknown";
+  moderation.className = `report-status status-${moderationValue.replace(/[^a-z_]/g, "")}`;
+  moderation.textContent = `Moderation: ${humanizeReportValue(moderationValue)}`;
+  chips.append(moderation);
+
+  const pinned = document.createElement("span");
+  pinned.className = "listing-flag";
+  pinned.textContent = listing.pinned === true ? "Pinned" : "Not pinned";
+  chips.append(pinned);
+
+  const description = document.createElement("p");
+  description.className = "listing-description";
+  description.textContent = typeof listing.description === "string" && listing.description.trim()
+    ? listing.description
+    : "No description provided.";
+
+  const ownerName = type === "tasks" ? listing.posterName : listing.sellerName;
+  const fields = document.createElement("div");
+  fields.className = "report-fields listing-fields";
+  fields.append(
+    createListingField("Owner", typeof ownerName === "string" ? ownerName : "Not provided"),
+    createListingField("Category", typeof listing.category === "string" ? listing.category : "Not provided"),
+    createListingField(type === "tasks" ? "Budget" : "Price", formatListingAmount(listing, type)),
+    createListingField("Reports", typeof listing.reportCount === "number" ? String(listing.reportCount) : "0"),
+    createListingField("Created", formatReportDate(listing.createdAt)),
+    createListingField("Expires", formatReportDate(listing.expiresAt))
+  );
+
+  card.append(header, chips, description, fields);
+  return card;
+}
+
+function renderListings() {
+  const records = listingsCache[activeListingType];
+  const selectedStatus = listingStatusFilter.value;
+  const selectedModeration = listingModerationFilter.value;
+  const visible = records.filter((listing) =>
+    (selectedStatus === "all" || listing.status === selectedStatus) &&
+    (selectedModeration === "all" || listing.moderation === selectedModeration)
+  );
+
+  listingsList.replaceChildren();
+  visible.forEach((listing) => listingsList.append(createListingCard(listing, activeListingType)));
+  listingsCount.textContent = `Showing ${visible.length} of ${records.length} loaded ${activeListingType}`;
+  loadOlderListingsButton.hidden = !listingsHaveMore[activeListingType];
+
+  if (records.length === 0 && listingsLoaded[activeListingType]) {
+    setListingsMessage(`No ${activeListingType} were found.`, "empty");
+  } else if (records.length > 0 && visible.length === 0) {
+    setListingsMessage("No loaded listings match these filters. Load older listings or choose another filter.", "empty");
+  } else if (visible.length > 0) {
+    setListingsMessage("", "info");
+  }
+}
+
+async function loadListings(reset = false) {
+  if (!adminAuthorized || !auth?.currentUser || !db || listingsLoading) return;
+  const type = activeListingType;
+  if (!reset && !listingsCursors[type]) return;
+
+  listingsLoading = true;
+  const requestId = ++listingsLoadRequest;
+  refreshListingsButton.disabled = true;
+  loadOlderListingsButton.disabled = true;
+  refreshListingsButton.querySelector("span:first-child").textContent = "Loading…";
+  setListingsMessage(reset ? `Loading latest ${type}…` : `Loading older ${type}…`, "info");
+
+  if (reset) {
+    listingsCache[type] = [];
+    listingsCursors[type] = null;
+    listingsHaveMore[type] = false;
+    listingsLoaded[type] = false;
+    renderListings();
+  }
+
+  try {
+    const constraints = [orderBy("createdAt", "desc"), limit(LISTING_PAGE_SIZE)];
+    if (!reset && listingsCursors[type]) constraints.push(startAfter(listingsCursors[type]));
+    const listingQuery = query(collection(db, type), ...constraints);
+    const snapshot = await getDocs(listingQuery);
+
+    if (requestId !== listingsLoadRequest || !adminAuthorized || activeListingType !== type) return;
+
+    const page = snapshot.docs.map((document) => ({
+      id: document.id,
+      ...document.data()
+    }));
+
+    listingsCache[type] = reset ? page : listingsCache[type].concat(page);
+    if (snapshot.docs.length > 0) {
+      listingsCursors[type] = snapshot.docs[snapshot.docs.length - 1];
+    }
+    listingsHaveMore[type] = snapshot.docs.length === LISTING_PAGE_SIZE;
+    listingsLoaded[type] = true;
+    renderListings();
+
+    setListingsMessage(
+      listingsCache[type].length > 0
+        ? `Loaded ${listingsCache[type].length} ${type}. Newest listings appear first.`
+        : `No ${type} were found.`,
+      listingsCache[type].length > 0 ? "success" : "empty"
+    );
+  } catch (error) {
+    console.error(`Admin ${type} query failed:`, error);
+    const message = error?.code === "permission-denied"
+      ? "Firestore Rules denied this listing query. Confirm the signed-in admin account is verified and allowlisted."
+      : "Listings could not be loaded. Check the network and try Refresh listings again.";
+    setListingsMessage(message, "error");
+  } finally {
+    if (requestId === listingsLoadRequest) {
+      listingsLoading = false;
+      refreshListingsButton.disabled = false;
+      loadOlderListingsButton.disabled = false;
+      refreshListingsButton.querySelector("span:first-child").textContent = "Refresh listings";
+    }
+  }
+}
+
+function selectListingType(type) {
+  if (!["tasks", "offers"].includes(type)) return;
+  activeListingType = type;
+  listingTabs.forEach((tab) => {
+    const selected = tab.dataset.listingType === type;
+    tab.classList.toggle("active", selected);
+    tab.setAttribute("aria-selected", String(selected));
+  });
+  updateListingStatusOptions();
+  renderListings();
+  if (!listingsLoaded[type] && !listingsLoading) {
+    void loadListings(true);
+  }
+}
+
 function setDecisionMessage(message, kind = "error") {
   decisionMessage.textContent = message;
   decisionMessage.dataset.kind = kind;
@@ -605,6 +872,14 @@ async function signOutAdmin() {
   }
 }
 
+listingTabs.forEach((tab) => {
+  tab.addEventListener("click", () => selectListingType(tab.dataset.listingType));
+});
+listingStatusFilter.addEventListener("change", renderListings);
+listingModerationFilter.addEventListener("change", renderListings);
+refreshListingsButton.addEventListener("click", () => void loadListings(true));
+loadOlderListingsButton.addEventListener("click", () => void loadListings(false));
+
 sideNav.addEventListener("click", (event) => {
   const navButton = event.target.closest("button[data-section]");
   if (!navButton || !sideNav.contains(navButton)) return;
@@ -613,6 +888,8 @@ sideNav.addEventListener("click", (event) => {
 });
 
 openReportsModule.addEventListener("click", () => showDashboardSection("reports"));
+openListingsModule.addEventListener("click", () => showDashboardSection("listings"));
+listingsBackToOverview.addEventListener("click", () => showDashboardSection("overview"));
 backToOverview.addEventListener("click", () => showDashboardSection("overview"));
 reportStatusFilter.addEventListener("change", renderReports);
 reportsList.addEventListener("click", (event) => {
