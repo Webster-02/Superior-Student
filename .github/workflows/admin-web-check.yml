@@ -35,6 +35,7 @@ jobs:
         run: |
           node --check admin-web/app.js
           node --check admin-web/firebase-config.example.js
+          node --check admin-web/firebase-config.public.js
 
       - name: Confirm local Firebase config is ignored
         run: git check-ignore -q admin-web/firebase-config.js
