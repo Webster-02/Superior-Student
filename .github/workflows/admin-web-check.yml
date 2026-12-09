@@ -60,7 +60,7 @@ jobs:
           grep -q 'relatedId: decision.reportId' admin-web/app.js
           grep -q 'Message from administrator:' admin-web/app.js
           grep -q 'Message for student' admin-web/index.html
-          grep -q 'visible in the student\x27s Notice screen' admin-web/index.html
+          grep -q "visible in the student's Notice screen" admin-web/index.html
           grep -q 'collection(db, "adminLogs")' admin-web/app.js
           grep -q 'REPORT_TRANSITIONS' admin-web/app.js
           grep -q 'id="decision-dialog"' admin-web/index.html
