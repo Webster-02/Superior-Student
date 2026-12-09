@@ -36,6 +36,16 @@ jobs:
           node --check admin-web/app.js
           node --check admin-web/firebase-config.example.js
           node --check admin-web/firebase-config.public.js
+          test -f admin-web/index.html
+          test -f admin-web/styles.css
+          grep -q 'id="reports-panel"' admin-web/index.html
+          grep -q 'id="reports-list"' admin-web/index.html
+          grep -q 'collection(db, "reports")' admin-web/app.js
+          grep -q 'startAfter' admin-web/app.js
+          if grep -nE '\\b(setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)[[:space:]]*\\(' admin-web/app.js; then
+            echo "The first Reports increment must remain read-only."
+            exit 1
+          fi
 
       - name: Confirm local Firebase config is ignored
         run: git check-ignore -q admin-web/firebase-config.js
