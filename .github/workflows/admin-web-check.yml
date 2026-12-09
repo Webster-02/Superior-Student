@@ -52,7 +52,7 @@ jobs:
           grep -q 'query(collection(db, type)' admin-web/app.js
           grep -q 'orderBy("createdAt", "desc")' admin-web/app.js
           grep -q 'limit(LISTING_PAGE_SIZE)' admin-web/app.js
-          grep -q 'startAfter(listingsCursors[type])' admin-web/app.js
+          grep -Fq 'startAfter(listingsCursors[type])' admin-web/app.js
           grep -q 'function renderListings()' admin-web/app.js
           grep -q 'function createListingCard(listing, type)' admin-web/app.js
           grep -q 'function selectListingType(type)' admin-web/app.js
