@@ -183,3 +183,5 @@
 - Admin note max length remains 600 characters; the production notice Rules allow `body` up to 1,000 characters, so the status sentence plus note fit within the existing limit.
 - No Android code, Firestore Rules, indexes, login, existing chat/Nearby logic, or production data changed.
 - Added CI checks for the reporter-visible message and updated documentation. Pending final static-check and GitHub Pages deployment confirmation.
+- Final verification: Admin Web static checks passed after correcting the shell quoting check. GitHub Pages deployment of the reporter-visible message version succeeded (deployment run 48269412404). The deployed `app.js` body now contains the administrator-entered note.
+- The existing Notice screenshot was generated before this update; Firestore does not retroactively rewrite that previously created notice. The next moderation action creates a new notice containing the admin message.
