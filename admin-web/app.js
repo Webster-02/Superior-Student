@@ -951,6 +951,417 @@ async function loadListings(reset = false) {
   }
 }
 
+function listingOwnerUid(listing, type) {
+  return type === "tasks" ? listing.posterId : listing.sellerId;
+}
+
+function listingOwnerName(listing, type) {
+  return type === "tasks" ? listing.posterName : listing.sellerName;
+}
+
+function listingTimestampDate(value) {
+  if (value && typeof value.toDate === "function") return value.toDate();
+  if (value instanceof Date) return value;
+  if (typeof value === "string" || typeof value === "number") {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  return null;
+}
+
+function listingRemovedWithinRestoreWindow(listing) {
+  const updated = listingTimestampDate(listing.updatedAt);
+  return Boolean(updated && Date.now() - updated.getTime() <= 30 * 24 * 60 * 60 * 1000);
+}
+
+function canApplyListingAction(listing, type, action) {
+  const moderation = listing.moderation;
+  const status = listing.status;
+
+  if (action === "pin") {
+    return listing.pinned !== true && moderation === "ok" &&
+      (type === "tasks" ? status === "open" : status === "active");
+  }
+  if (action === "unpin") return listing.pinned === true;
+
+  if (action === "hide") {
+    if (!["ok", "under_review"].includes(moderation)) return false;
+    return type === "tasks" || status === "active";
+  }
+
+  if (action === "remove") {
+    if (moderation === "removed") return false;
+    if (type === "tasks") return true;
+    return (status === "active" && ["ok", "under_review"].includes(moderation)) ||
+      moderation === "hidden";
+  }
+
+  if (action === "restore") {
+    if (moderation === "removed" && !listingRemovedWithinRestoreWindow(listing)) return false;
+    if (moderation === "under_review") return true;
+    if (!["hidden", "removed"].includes(moderation)) return false;
+    return type === "tasks" || status === "active";
+  }
+  return false;
+}
+
+function getListingActionOptions(listing, type) {
+  const actions = [];
+  if (canApplyListingAction(listing, type, "hide")) {
+    actions.push({ action: "hide", label: "Hide listing", tone: "warning" });
+  }
+  if (canApplyListingAction(listing, type, "restore")) {
+    actions.push({
+      action: "restore",
+      label: listing.moderation === "under_review" ? "Approve & publish" : "Restore listing",
+      tone: "primary"
+    });
+  }
+  if (canApplyListingAction(listing, type, "remove")) {
+    actions.push({ action: "remove", label: "Remove listing (soft)", tone: "danger" });
+  }
+  if (canApplyListingAction(listing, type, "pin")) {
+    actions.push({ action: "pin", label: "Pin listing", tone: "secondary" });
+  }
+  if (canApplyListingAction(listing, type, "unpin")) {
+    actions.push({ action: "unpin", label: "Unpin listing", tone: "secondary" });
+  }
+  return actions;
+}
+
+function setListingActionStatus(message, kind = "info") {
+  listingActionStatus.textContent = message;
+  listingActionStatus.dataset.kind = kind;
+}
+
+function appendListingActionField(label, value) {
+  const field = document.createElement("div");
+  field.className = "listing-field";
+  const caption = document.createElement("span");
+  caption.className = "report-field-label";
+  caption.textContent = label;
+  const content = document.createElement("strong");
+  content.className = "report-field-value";
+  content.textContent = value;
+  field.append(caption, content);
+  listingActionMeta.append(field);
+}
+
+function setListingActionBusy(busy) {
+  listingActionBusy = busy;
+  listingActionMessage.disabled = busy;
+  closeListingActionButton.disabled = busy;
+  listingActionButtons.querySelectorAll("button").forEach((button) => {
+    button.disabled = busy || button.dataset.pinLimitBlocked === "true";
+  });
+}
+
+function renderListingActionButtons(listing, type) {
+  listingActionButtons.replaceChildren();
+  const actions = getListingActionOptions(listing, type);
+
+  if (actions.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "listing-action-empty";
+    empty.textContent = "No moderation action is available for this listing's current state.";
+    listingActionButtons.append(empty);
+    return;
+  }
+
+  actions.forEach((item) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `listing-action-button listing-action-${item.tone}`;
+    button.dataset.listingAction = item.action;
+    button.textContent = item.label;
+    if (item.action === "pin" && (listingPinnedCount === null || listingPinnedCount >= 3)) {
+      button.disabled = true;
+      button.dataset.pinLimitBlocked = "true";
+      button.textContent = listingPinnedCount === null ? "Pin (limit check unavailable)" : "Pin limit reached (3)";
+    }
+    listingActionButtons.append(button);
+  });
+}
+
+async function readPinnedListingCount() {
+  const taskQuery = query(collection(db, "tasks"), where("pinned", "==", true), limit(4));
+  const offerQuery = query(collection(db, "offers"), where("pinned", "==", true), limit(4));
+  const [tasksSnapshot, offersSnapshot] = await Promise.all([
+    getDocs(taskQuery),
+    getDocs(offerQuery)
+  ]);
+  return tasksSnapshot.size + offersSnapshot.size;
+}
+
+function openListingActionDialog(listingId, type) {
+  if (!adminAuthorized || listingActionDialog.open || typeof listingActionDialog.showModal !== "function") return;
+  const listing = listingsCache[type]?.find((item) => item.id === listingId);
+  if (!listing) {
+    setListingsMessage("This listing is no longer in the loaded page. Refresh listings before managing it.", "error");
+    return;
+  }
+
+  activeListingActionTarget = { id: listingId, type };
+  listingPinnedCount = null;
+  listingActionTitle.textContent = type === "tasks" ? "Manage task" : "Manage offer";
+  listingActionId.textContent = listingId;
+  listingActionMeta.replaceChildren();
+  appendListingActionField("Owner", listingOwnerName(listing, type) || "Not provided");
+  appendListingActionField("Owner UID", listingOwnerUid(listing, type) || "Not provided");
+  appendListingActionField("Listing status", humanizeReportValue(listing.status));
+  appendListingActionField("Moderation", humanizeReportValue(listing.moderation));
+  appendListingActionField("Pinned", listing.pinned === true ? "Yes" : "No");
+  appendListingActionField("Reports", String(Number(listing.reportCount) || 0));
+
+  listingActionMessage.value = "";
+  listingActionButtons.replaceChildren();
+  listingActionPolicy.textContent = "Checking the combined task and offer pin count. Hide, remove and restore actions will be logged and a Notice will be sent to the owner.";
+  setListingActionStatus("Checking pin limit…", "info");
+  listingActionDialog.showModal();
+
+  void readPinnedListingCount().then((count) => {
+    if (!listingActionDialog.open ||
+        activeListingActionTarget?.id !== listingId ||
+        activeListingActionTarget?.type !== type) return;
+    listingPinnedCount = count;
+    listingActionPolicy.textContent = `Pinned listings: ${count >= 4 ? "3 or more" : count} / 3 across Tasks and Offers. The fourth pin is blocked by the Admin UI. Remove is a soft removal; it does not delete the Firestore document.`;
+    renderListingActionButtons(listing, type);
+    setListingActionStatus("Choose the action and enter a message for the listing owner.", "info");
+  }).catch((error) => {
+    console.error("Pinned listing count query failed:", error);
+    if (!listingActionDialog.open ||
+        activeListingActionTarget?.id !== listingId ||
+        activeListingActionTarget?.type !== type) return;
+    listingPinnedCount = null;
+    listingActionPolicy.textContent = "Pinned count could not be checked. Pinning is disabled until the count can be verified. Other moderation actions remain available.";
+    renderListingActionButtons(listing, type);
+    setListingActionStatus("Could not verify the current pin count. Refresh or retry before pinning.", "error");
+  });
+}
+
+function closeListingActionDialog() {
+  if (listingActionBusy) return;
+  listingActionDialog.close();
+}
+
+function listingCounterDelta(listing, type, action) {
+  const activeModeration = ["ok", "under_review"].includes(listing.moderation);
+  if (["hide", "remove"].includes(action) && activeModeration) {
+    if (type === "tasks" && listing.status === "open") return -1;
+    if (type === "offers" && listing.status === "active") return -1;
+  }
+  if (action === "restore" && ["hidden", "removed"].includes(listing.moderation)) {
+    if (type === "tasks" && listing.status === "open") return 1;
+    if (type === "offers" && listing.status === "active") return 1;
+  }
+  return 0;
+}
+
+async function performListingAction(action) {
+  if (listingActionBusy || !activeListingActionTarget) return;
+  const admin = auth?.currentUser;
+  if (!adminAuthorized || !admin || !admin.emailVerified || !db) {
+    setListingActionStatus("Administrator verification is no longer active. Sign in again.", "error");
+    return;
+  }
+
+  const { id, type } = activeListingActionTarget;
+  const listing = listingsCache[type]?.find((item) => item.id === id);
+  if (!listing || !canApplyListingAction(listing, type, action)) {
+    setListingActionStatus("This action is not allowed for the listing's current state. Refresh the list.", "error");
+    return;
+  }
+
+  const note = listingActionMessage.value.trim();
+  if (note.length < 5 || note.length > 600) {
+    setListingActionStatus("Enter a message between 5 and 600 characters. This will be visible to the listing owner.", "error");
+    listingActionMessage.focus();
+    return;
+  }
+
+  const expected = {
+    status: listing.status,
+    moderation: listing.moderation,
+    pinned: listing.pinned === true,
+    ownerUid: listingOwnerUid(listing, type)
+  };
+  const targetType = type === "tasks" ? "task" : "offer";
+  const counterDelta = listingCounterDelta(listing, type, action);
+  const nextModeration = action === "hide" ? "hidden"
+    : action === "remove" ? "removed"
+      : action === "restore" ? "ok" : listing.moderation;
+  const nextPinned = action === "pin" ? true : action === "unpin" ? false : expected.pinned;
+
+  const actionTitle = action === "hide" ? "Your listing was hidden"
+    : action === "remove" ? "Your listing was removed"
+      : action === "restore" ? "Your listing was restored"
+        : action === "pin" ? "Your listing was pinned" : "Your listing was unpinned";
+  const auditReason = action === "hide" ? "Admin hid listing"
+    : action === "remove" ? "Admin removed listing"
+      : action === "restore" ? "Admin restored listing"
+        : action === "pin" ? "Admin pinned listing" : "Admin unpinned listing";
+  const auditAction = type === "tasks" ? "moderate_task" : "moderate_offer";
+
+  listingActionBusy = true;
+  setListingActionBusy(true);
+  setListingActionStatus("Saving listing, counter, audit record and student Notice atomically…", "info");
+
+  try {
+    await admin.getIdToken(true);
+
+    const listingRef = doc(db, type, id);
+    const auditRef = doc(collection(db, "adminLogs"));
+    const noticeRef = doc(collection(db, "users", expected.ownerUid, "notices"));
+    const profileRef = doc(db, "marketProfiles", expected.ownerUid);
+
+    await runTransaction(db, async (transaction) => {
+      const listingSnapshot = await transaction.get(listingRef);
+      if (!listingSnapshot.exists()) throw new Error("LISTING_NOT_FOUND");
+
+      const current = listingSnapshot.data();
+      if (
+        current.status !== expected.status ||
+        current.moderation !== expected.moderation ||
+        (current.pinned === true) !== expected.pinned ||
+        listingOwnerUid(current, type) !== expected.ownerUid
+      ) throw new Error("LISTING_CHANGED");
+
+      const canStillApply = {
+        ...current,
+        id,
+        posterId: current.posterId,
+        sellerId: current.sellerId
+      };
+      if (!canApplyListingAction(canStillApply, type, action)) {
+        throw new Error("LISTING_ACTION_INVALID");
+      }
+
+      let profileSnapshot = null;
+      let profileData = null;
+      let nextCounter = null;
+      let counterKey = type === "tasks" ? "openTasks" : "activeOffers";
+      let profileStatus = null;
+
+      if (counterDelta !== 0 || (action === "hide" && ["ok", "under_review"].includes(current.moderation) &&
+          ((type === "tasks" && current.status === "open") || (type === "offers" && current.status === "active")))) {
+        profileSnapshot = await transaction.get(profileRef);
+        if (!profileSnapshot.exists()) throw new Error("LISTING_PROFILE_NOT_FOUND");
+        profileData = profileSnapshot.data();
+        const count = profileData[counterKey];
+        profileStatus = profileData.status;
+
+        if (counterDelta === -1 && (!Number.isInteger(count) || count <= 0)) {
+          const suspensionAlreadyReleased = action === "hide" &&
+            ["suspended", "banned"].includes(profileStatus) && count === 0;
+          if (!suspensionAlreadyReleased) throw new Error("LISTING_COUNTER_INVALID");
+          counterDelta = 0;
+        } else if (counterDelta === 1) {
+          const limitValue = type === "tasks" ? 3 : 5;
+          if (!Number.isInteger(count) || count >= limitValue) throw new Error("LISTING_COUNTER_LIMIT");
+          nextCounter = count + 1;
+        } else if (counterDelta === -1) {
+          nextCounter = count - 1;
+        }
+      }
+
+      if (action === "pin") {
+        const pinnedTasksQuery = query(collection(db, "tasks"), where("pinned", "==", true), limit(4));
+        const pinnedOffersQuery = query(collection(db, "offers"), where("pinned", "==", true), limit(4));
+        const [pinnedTasks, pinnedOffers] = await Promise.all([
+          transaction.get(pinnedTasksQuery),
+          transaction.get(pinnedOffersQuery)
+        ]);
+        if (pinnedTasks.size + pinnedOffers.size >= 3) throw new Error("PIN_LIMIT_REACHED");
+      }
+
+      transaction.update(listingRef, {
+        moderation: nextModeration,
+        pinned: nextPinned,
+        updatedAt: serverTimestamp(),
+        lastAuditLogId: auditRef.id,
+        lastAdminNoticeId: noticeRef.id
+      });
+
+      if (nextCounter !== null) {
+        transaction.update(profileRef, {
+          [counterKey]: nextCounter,
+          lastMutation: {
+            kind: type === "tasks" ? "task" : "offer",
+            operation: counterDelta < 0 ? "moderate_deactivate" : "moderate_restore",
+            targetId: id,
+            at: serverTimestamp()
+          },
+          updatedAt: serverTimestamp()
+        });
+      }
+
+      const isRemoval = action === "hide" || action === "remove";
+      transaction.set(auditRef, {
+        adminId: admin.uid,
+        action: auditAction,
+        targetType,
+        targetId: id,
+        reason: auditReason,
+        note,
+        createdAt: serverTimestamp()
+      });
+      transaction.set(noticeRef, {
+        type: isRemoval ? "removal" : "activity",
+        title: actionTitle,
+        body: note,
+        relatedType: targetType,
+        relatedId: id,
+        read: false,
+        createdAt: serverTimestamp(),
+        canAppeal: isRemoval,
+        appealed: false
+      });
+    });
+
+    listing.moderation = nextModeration;
+    listing.pinned = nextPinned;
+    listing.updatedAt = new Date();
+    listingActionDialog.close();
+    activeListingActionTarget = null;
+    listingPinnedCount = null;
+    renderListings();
+    const success = action === "hide" ? "Listing hidden; owner notified and audit record saved."
+      : action === "remove" ? "Listing soft-removed; owner notified and audit record saved."
+        : action === "restore" ? "Listing restored; owner notified and audit record saved."
+          : action === "pin" ? "Listing pinned. The combined Tasks/Offers maximum of three has been checked."
+            : "Listing unpinned; owner notified and audit record saved.";
+    setListingsMessage(success, "success");
+  } catch (error) {
+    console.error("Listing moderation action failed:", error);
+    let message = "The listing action failed. No partial changes were committed. Refresh the listing and try again.";
+    if (error?.code === "permission-denied") {
+      message = "Published Firestore Rules rejected the listing, owner counter, audit record or student Notice. No partial changes were committed.";
+    } else if (error?.message === "LISTING_NOT_FOUND") {
+      message = "This listing no longer exists. Refresh the Listings page.";
+    } else if (error?.message === "LISTING_CHANGED") {
+      message = "Another administrator changed this listing first. Refresh it before taking action.";
+    } else if (error?.message === "LISTING_ACTION_INVALID") {
+      message = "The selected action is no longer valid for this listing's current state. Refresh the page.";
+    } else if (error?.message === "LISTING_PROFILE_NOT_FOUND" || error?.message === "LISTING_COUNTER_INVALID") {
+      message = "The owner's Market counter is missing or inconsistent. No moderation change was committed.";
+    } else if (error?.message === "LISTING_COUNTER_LIMIT") {
+      message = type === "tasks"
+        ? "The owner already has three open-task slots in use. This task cannot be restored until a slot is available."
+        : "The owner already has five active offers. This offer cannot be restored until a slot is available.";
+    } else if (error?.message === "PIN_LIMIT_REACHED") {
+      message = "Three listings are already pinned across Tasks and Offers. Unpin one before pinning another.";
+    }
+    setListingActionStatus(message, "error");
+  } finally {
+    listingActionBusy = false;
+    if (listingActionDialog.open) {
+      setListingActionBusy(false);
+      const current = listingsCache[type]?.find((item) => item.id === id);
+      if (current) renderListingActionButtons(current, type);
+    }
+  }
+}
+
 function selectListingType(type) {
   if (!["tasks", "offers"].includes(type)) return;
   activeListingType = type;
