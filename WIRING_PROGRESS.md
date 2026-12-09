@@ -224,3 +224,15 @@
 - Final Admin Web CI and GitHub Pages deployment pending workflow confirmation; browser test with the verified admin account remains required.
 - Final Support & Appeals verification: Admin Web static CI passed (run 48282767149) and GitHub Pages build/deploy passed (run 48282767018).
 - Ready for owner browser testing: sign in, open Support & appeals, test All requests / Support tickets / Appeals tabs, status filter, conversation expansion, Refresh and Load older requests. A live permission-denied response must be investigated against the uploaded production Rules before any rule change.
+## W8 Support & Appeals — detailed view and audited actions — 9 December 2026
+
+- Extended the read-only inbox cards with an Open ticket / Review appeal action and a full detail dialog showing the original student message, UID, related notice, timestamps and all existing replies.
+- Normal support tickets support Send reply and Resolve ticket actions. Replies append `{from: 'admin', text, at}`; resolution appends a final admin reply when the 20-reply limit permits. If the conversation is full, resolution still sends its final Notice message without adding a 21st reply.
+- Appeal records (support documents with `type == 'appeal'`) have Approve appeal and Reject appeal actions. Both resolve the appeal record, record the distinct decision in adminLogs, and create the required `appeal_result` Notice with the exact title expected by production Rules.
+- Normal support replies and resolutions use one transaction for support document update, immutable adminLogs record and `support_reply` student Notice. Resolution also updates `marketProfiles.openSupportTickets` and the `lastMutation` support/resolve marker in the same transaction.
+- Appeal decisions use one transaction for support document status/pointers, immutable adminLogs record, required `appeal_result` Notice and the same support counter decrement.
+- Audit action values match the uploaded production Rules: `reply_support_ticket`, `resolve_support_ticket`, `approve_appeal`, and `reject_appeal`; `targetType` is `support`, and `targetId` is the support ticket document ID.
+- The transaction re-reads the current support document and checks status and owner UID before writes; stale actions are rejected. Firestore atomicity prevents a partial update if any required write is rejected.
+- Messages entered in reply/resolve/appeal dialogs are student-visible in the Notice (and replies are also visible in the conversation); the UI clearly warns that these are public-to-student messages.
+- No Firestore Rules/indexes, Android source, student identity profile data, support records, or production data were changed outside admin action execution. No Rules deploy occurred.
+- Added Admin Web CI checks for detailed view, action controls, all four audit actions, Notice types, profile support-counter decrement and transaction writes. CI/deployment and live action test are pending final verification.
