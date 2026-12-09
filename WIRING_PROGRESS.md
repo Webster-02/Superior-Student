@@ -196,3 +196,5 @@
 - This increment is read-only: no task or offer updates, no moderation or pin actions, no counter changes, no audit-log writes, and no Firestore Rules or indexes changed.
 - Added responsive layout, status/moderation filters, task/offer tabs, refresh, pagination, and static CI checks.
 - Automated Admin Web checks and GitHub Pages deployment are pending final workflow confirmation. Live Firebase data loading still requires the owner to test the Listings page with the verified admin account.
+- Final Listings verification: Admin Web static CI passed after switching the pagination marker test to fixed-string matching (run 48271991909). GitHub Pages deployment of the Listings workspace passed (run 48271376977).
+- Ready for owner browser testing: sign in, open Listings, check Tasks and Offers tabs, status/moderation filters, Refresh and Load older listings. A `permission-denied` response or missing composite-index prompt should be captured; do not change Rules or indexes in response without a production-vs-source comparison.
