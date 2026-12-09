@@ -155,11 +155,23 @@ Saving uses one Firestore transaction:
 
 No Firestore Rules, indexes, Android source or student records are changed by the Admin Web settings module. A successful save intentionally changes the live Market configuration.
 
+## Audit Log — read-only administrator activity history
+
+The Audit Log workspace reads the top-level `adminLogs` collection only after the existing verified-email and `admins/{uid}` allowlist checks pass. The uploaded production Firestore Rules explicitly allow verified admins to get/list these records and deny updates/deletes.
+
+- Loads the newest 50 records first using `orderBy(createdAt, desc)` and document-cursor pagination.
+- Displays audit document ID, administrator UID, action, target type, target ID, reason, note and creation timestamp.
+- Provides local search across loaded records, plus dynamically populated Action and Target type filters.
+- Filters are applied locally and do not add compound Firestore query constraints or require new composite indexes.
+- Audit notes are displayed as text (not interpreted as HTML) and can be expanded per record.
+- The module is strictly read-only. It cannot create, edit or delete audit records and does not alter any target record.
+- No separate collection or additional Rules are needed. No new index is introduced by this query.
+
 ## Deployment
 
 - GitHub Pages publishes the `admin-web/` directory using `.github/workflows/deploy-admin-web-pages.yml`.
 - Admin Web URL: https://webster-02.github.io/Superior-Student/
 - The static site uses the existing Firebase Authentication and Firestore project; no custom server or Admin SDK service-account credential is included in the browser.
 - The Web app SDK configuration remains in `firebase-config.public.js`; it contains client app identifiers, not private service-account credentials.
-- Reports, Listings, Students, Support & Appeals and Market Settings are connected. Audit log remains the next module.
+- Reports, Listings, Students, Support & Appeals, Market Settings and the read-only Audit Log are connected.
 - Firestore Rules, indexes, Android login/session code, chat, Nearby, and production data were not changed by this admin-web foundation.
