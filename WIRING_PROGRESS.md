@@ -222,3 +222,5 @@
 - The first increment is read-only: no support replies, ticket resolutions, appeal approvals/rejections, notice updates, audit log writes or profile counter changes.
 - Added responsive styling, documentation and Admin Web CI contract checks. No Firestore Rules, indexes, Android source or production data changed.
 - Final Admin Web CI and GitHub Pages deployment pending workflow confirmation; browser test with the verified admin account remains required.
+- Final Support & Appeals verification: Admin Web static CI passed (run 48282767149) and GitHub Pages build/deploy passed (run 48282767018).
+- Ready for owner browser testing: sign in, open Support & appeals, test All requests / Support tickets / Appeals tabs, status filter, conversation expansion, Refresh and Load older requests. A live permission-denied response must be investigated against the uploaded production Rules before any rule change.
