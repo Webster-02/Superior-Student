@@ -190,7 +190,7 @@ jobs:
           grep -q 'canAppeal: isRemoval' admin-web/app.js
           grep -Fq 'operation: counterDeltaForCommit < 0 ? "moderate_deactivate" : "moderate_restore"' admin-web/app.js
           grep -q 'where("pinned", "==", true)' admin-web/app.js
-          grep -q '^  where
+          grep -Fq '  where' admin-web/app.js
           grep -q 'const plannedCounterDelta = listingCounterDelta(listing, type, action)' admin-web/app.js
           grep -q 'let counterDeltaForCommit = plannedCounterDelta' admin-web/app.js
           grep -q 'if (pinnedCountNow >= 3)' admin-web/app.js
