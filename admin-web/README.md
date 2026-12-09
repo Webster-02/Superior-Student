@@ -60,7 +60,7 @@ The moderation decision increment adds a limited, audited status workflow:
 - Every decision requires a 5–600 character admin note.
 - A Firestore transaction re-reads the report, verifies its status has not changed since the admin opened the decision dialog, then updates the report's `status`, `lastAuditLogId`, and `lastAdminNoticeId` fields and creates both the `adminLogs` record and reporter activity notice together.
 - The audit record follows the deployed Rules contract: `action: set_report_status`, `targetType: report`, `targetId: <report document ID>`, plus `adminId`, `reason`, `note`, and `createdAt`.
-- The transaction creates the reporter notice at `users/{reporterId}/notices/{noticeId}` with `type: activity`, `relatedType: report`, `relatedId: <report document ID>`, `read: false`, `canAppeal: false`, `appealed: false`, and `createdAt`. It does not expose the admin's private note in the student-facing notice.
+- The transaction creates the reporter notice at `users/{reporterId}/notices/{noticeId}` with `type: activity`, `relatedType: report`, `relatedId: <report document ID>`, `read: false`, `canAppeal: false`, `appealed: false`, and `createdAt`. The admin's entered message is included in the notice body and is therefore visible to the reporting student as well as saved in the audit log. The dialog tells admins this before submission; internal-only notes must not be entered there.
 - If Rules reject either write, the transaction fails as a whole; the UI does not report a partial success.
 - The page does not modify task, offer, student-profile or Market configuration documents.
 
